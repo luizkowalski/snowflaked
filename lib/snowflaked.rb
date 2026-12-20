@@ -33,7 +33,9 @@ module Snowflaked
     def machine_id=(value)
       raise_if_sealed!(:machine_id)
 
-      @machine_id           = value.nil? ? nil : checked_machine_id(value)
+      value = checked_machine_id(value) unless value.nil? || value.is_a?(Proc)
+
+      @machine_id           = value
       @machine_id_value     = nil
       @machine_id_value_pid = nil
     end
@@ -69,6 +71,7 @@ module Snowflaked
     # Resolution order: explicit config, then env vars, then an auto fallback.
     # Explicit and env values are range-checked; the fallback is always valid.
     def resolve_machine_id
+      return checked_machine_id(@machine_id.call) if @machine_id.is_a?(Proc)
       return @machine_id unless @machine_id.nil?
 
       env = ENV["SNOWFLAKED_MACHINE_ID"] || ENV.fetch("MACHINE_ID", nil)
@@ -90,8 +93,8 @@ module Snowflaked
 
     # Coerce to Integer and ensure it fits in 0..MAX_MACHINE_ID, else raise.
     def checked_machine_id(value)
-      id = Integer(value, exception: false)
-      return id if id&.between?(0, MAX_MACHINE_ID)
+      id = value.is_a?(String) ? Integer(value, exception: false) : value
+      return id if id.is_a?(Integer) && id.between?(0, MAX_MACHINE_ID)
 
       raise ConfigurationError, "machine_id must be an integer between 0 and #{MAX_MACHINE_ID}, got #{value.inspect}"
     end

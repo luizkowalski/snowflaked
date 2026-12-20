@@ -7,7 +7,7 @@
 
 A database-agnostic, high-performance, thread-safe Snowflake ID generator for Ruby, powered by Rust.
 
-Snowflake IDs are 64-bit unique identifiers that encode a timestamp, machine ID, and sequence number. They're time-sortable (IDs created later are always larger), making them ideal for distributed systems where you need unique IDs without coordination between machines. Unlike UUIDs, Snowflake IDs are smaller, sortable, and index-friendly for databases.
+Snowflake IDs are 64-bit integers that encode a timestamp, machine ID, and sequence number. Within the timestamp range, IDs increase in the order a generator allocates them. Across generators with the same epoch, IDs sort by millisecond, then machine ID, then sequence number. Use a distinct machine ID for each generating process.
 
 ## Installation
 
@@ -91,7 +91,7 @@ end
 ```
 
 > [!WARNING]
-> The timestamp field holds 41 bits of milliseconds, about 69.7 years from the epoch. With the default epoch IDs wrap on 2093-09-06. With `epoch = nil` (the Unix epoch, the pre-0.3.0 default) they wrap on 2039-09-07. After the wrap new IDs restart near zero: they stay unique against existing rows but no longer sort after them, and `Snowflaked.timestamp` returns 1970 dates.
+> The 41-bit timestamp lasts about 69.7 years from the epoch. At the limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. The default epoch reaches this limit on 2093-09-06. With `epoch = nil` (the Unix epoch), the limit is 2039-09-07.
 
 Configuration locks after you call `Snowflaked.configure`, or after the first generated or parsed ID. Set your configuration during application boot. Do this before you start request threads.
 
@@ -99,15 +99,22 @@ If you use Ractors, set your configuration before you start any other Ractor. Se
 
 ### Machine ID
 
-> [!TIP]
-> For multi-process servers like Puma in cluster mode, it is recommended to **not** configure `machine_id` explicitly. The gem derives a process-local machine ID after each fork, so every worker gets its own value.
+Use a distinct machine ID for each process that generates IDs. Snowflaked accepts integers and integer strings from `0` to `1023`. Fractional values raise `Snowflaked::ConfigurationError`.
+
+For servers that fork, you can set `machine_id` to a zero-argument proc. Snowflaked calls it during configuration and resolves it again on first use in each child. The result is validated and cached per process.
+
+```ruby
+Snowflaked.configure do |config|
+  config.machine_id = -> { ENV.fetch("WORKER_MACHINE_ID") }
+end
+```
+
+Set `WORKER_MACHINE_ID` before configuration in the parent and give each child a distinct value before its first call to Snowflaked. A fixed value in the parent will be inherited by all workers.
 
 > [!WARNING]
-> Never share one `machine_id` between concurrently running processes. Each process keeps its own sequence counter, so two processes with the same machine ID that generate in the same millisecond can produce **identical IDs**. In particular, a fixed `SNOWFLAKED_MACHINE_ID` (or `machine_id` in the initializer) on a host running Puma in cluster mode gives every worker the same machine ID.
+> Each process has its own sequence counter. Two workers with the same machine ID can issue identical IDs in the same millisecond. A restart can also cause duplicates if the new process reuses a machine ID before its clock advances past the last timestamp the previous process used.
 
-Auto-detection is effectively a random value between `0` and `1023` per process. With only 1024 possible values, collisions follow birthday math: at ~40 concurrent processes there is a ~50% chance that two of them share a machine ID, and beyond 1024 processes a collision is guaranteed. A shared machine ID only yields a duplicate ID when both processes generate in the same millisecond with the same sequence number — unlikely, but real at scale. Duplicates on `:id` are caught by the primary key (`ActiveRecord::RecordNotUnique`); duplicates on other snowflake columns are silent unless the column has a unique index.
-
-If your fleet is large or duplicate IDs are unacceptable, assign explicit per-process machine IDs (e.g. derived from a pod index plus a worker index).
+Auto-detection cannot guarantee uniqueness. Forked workers on the same host inherit the hash seed, so PIDs that differ by 1024 produce the same machine ID. A primary key catches duplicate IDs. Add a unique index to other Snowflake columns that must be unique.
 
 ### Machine ID Resolution
 
@@ -115,7 +122,7 @@ If `machine_id` is not explicitly configured, it resolves in this order:
 
 1. `SNOWFLAKED_MACHINE_ID` environment variable
 2. `MACHINE_ID` environment variable
-3. Auto-detected: a process-local value, effectively random between `0` and `1023`
+3. A value derived from the hostname and process ID
 
 For Kubernetes deployments, only set an explicit machine ID if each pod runs a **single** generating process (e.g. Puma in single mode). A StatefulSet ordinal or pod index is then a good source of unique values:
 
@@ -127,7 +134,7 @@ env:
         fieldPath: metadata.annotations['apps.kubernetes.io/pod-index']
 ```
 
-With Puma in cluster mode, leave `machine_id` unset and let each worker derive its own.
+With Puma in cluster mode, use a resolver that assigns a different ID to each worker across all pods.
 
 ### Clock Safety
 
@@ -179,6 +186,8 @@ mise install
 bundle install
 bundle exec rake
 ```
+
+Run `bash test/tla/check.sh` with Java installed to check the [TLA+ model](test/tla/README.md) for ID collisions, ordering, and field decoding.
 
 ## Acknowledgments
 
