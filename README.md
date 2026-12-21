@@ -19,11 +19,9 @@ gem "snowflaked"
 
 ## Quick Start
 
-```ruby
-Snowflaked.configure do |config|
-  config.epoch = Time.utc(2024, 1, 1)
-end
+Set the epoch in an initializer (see [Configuration](#configuration)), then generate IDs:
 
+```ruby
 id = Snowflaked.id
 # => 7193489234823847936
 ```
@@ -88,13 +86,23 @@ end
 ## Configuration
 
 ```ruby
+# config/initializers/snowflaked.rb
 Snowflaked.configure do |config|
+  config.epoch      = Time.utc(2024, 1, 1)
   config.machine_id = 42
-  config.epoch = Time.utc(2024, 1, 1)
 end
 ```
 
-`epoch` is required. `configure` and the first ID raise `Snowflaked::ConfigurationError` until you set it. Pick the epoch your existing IDs use:
+| Setting | Required | If you leave it out |
+| --- | --- | --- |
+| `epoch` | yes | `configure` and the first ID raise `Snowflaked::ConfigurationError` |
+| `machine_id` | no | Snowflaked reads an environment variable, or derives a value from the hostname and process ID. See [Machine ID](#machine-id) |
+
+Configuration locks after you call `Snowflaked.configure`, or after the first generated or parsed ID. Set it during application boot, before you start request threads or other Ractors (see [Ractor Safety](#ractor-safety)).
+
+### Epoch
+
+A Snowflake ID stores the time as milliseconds since the epoch, in 41 bits. That lasts about 69.7 years, so pick an epoch near the start of your data. The epoch has no default. Pick the one your existing IDs use:
 
 | Your IDs came from | Set |
 | --- | --- |
@@ -102,20 +110,52 @@ end
 | snowflaked 0.2.0 or earlier, or `epoch = nil` | `config.epoch = nil` (the Unix epoch) |
 | snowflaked 0.3.0 without an `epoch` setting | `config.epoch = Time.utc(2024, 1, 1)` |
 
+The epoch must be a `Time` (a Rails `TimeWithZone` is fine) between 1970-01-01 and now, or `nil`. Integers, strings and `Date` raise `Snowflaked::ConfigurationError`. For a Unix timestamp, use `Time.at(seconds)`.
+
 > [!WARNING]
-> The 41-bit timestamp lasts about 69.7 years from the epoch. At the limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. An epoch of 2024-01-01 reaches this limit on 2093-09-06. With `epoch = nil` (the Unix epoch), the limit is 2039-09-07. Plan a move to a new ID column before that date. Do not change the epoch of existing IDs: their timestamps decode to the wrong date, and they sort after all new IDs.
-
-Configuration locks after you call `Snowflaked.configure`, or after the first generated or parsed ID. Set your configuration during application boot. Do this before you start request threads.
-
-If you use Ractors, set your configuration before you start any other Ractor. See [Ractor Safety](#ractor-safety) below for the reason.
+> Do not change the epoch of existing IDs. Their timestamps decode to the wrong date, and they sort after all new IDs.
+>
+> At the 41-bit limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. An epoch of 2024-01-01 reaches the limit on 2093-09-06. The Unix epoch reaches it on 2039-09-07. Plan a move to a new ID column before that date.
 
 ### Machine ID
 
-Use a distinct machine ID for each process that generates IDs. Snowflaked accepts integers and base-10 integer strings from `0` to `1023`. Other values, such as `1.9`, `5.0` or `"0x10"`, raise `Snowflaked::ConfigurationError`.
+The machine ID tells generators apart. Two processes that generate IDs at the same time must have different machine IDs, or they can issue the same ID in the same millisecond. This includes every Puma worker, every background job process (Sidekiq, GoodJob, Solid Queue) and every console, on every host.
 
-For servers that fork, you can set `machine_id` to a zero-argument proc. Snowflaked calls it during configuration and resolves it again on first use in each child. The result is validated and cached per process.
+A machine ID is an integer from `0` to `1023`. Snowflaked resolves it once per process, from the first source that is set:
 
-With Puma in cluster mode, set a distinct value in each worker before the app loads:
+1. `config.machine_id`: an integer, a base-10 string such as `"42"`, or a zero-argument proc that returns one of these
+2. the `SNOWFLAKED_MACHINE_ID` environment variable
+3. the `MACHINE_ID` environment variable
+4. a fallback: `(hostname.hash ^ pid) % 1024`
+
+Other values, such as `1.9`, `"0x10"` or `1024`, raise `Snowflaked::ConfigurationError`.
+
+**The fallback** is calculated again in each forked process. Workers on one host get different values, unless their PIDs differ by a multiple of 1024. Across hosts the values are random, so the chance that two processes share a machine ID grows with the number of processes:
+
+| Processes across all hosts | Chance of a shared machine ID |
+| --- | --- |
+| 8 | 3% |
+| 20 | 17% |
+| 40 | 53% |
+| 100 | 99% |
+
+The fallback also changes on every restart, so a machine ID does not tell you which process made an ID. Use the fallback only on a single host.
+
+**An environment variable** gives the same value to every process that reads it, including all forked Puma workers. Use one only when each host or container runs a single process that generates IDs.
+
+| Your setup | What to set |
+| --- | --- |
+| One host | Nothing, or a fixed `machine_id` |
+| Several hosts, one generating process per host | `SNOWFLAKED_MACHINE_ID`, unique per host |
+| Several hosts with Puma in cluster mode | A proc, as in [Puma in cluster mode](#puma-in-cluster-mode) |
+| Background job processes on several hosts | A unique value per process, outside the range your Puma workers use. If you set `config.machine_id`, use the variable your proc reads, because `config.machine_id` takes priority over `SNOWFLAKED_MACHINE_ID` |
+
+> [!WARNING]
+> Each process has its own sequence counter. Two processes with the same machine ID can issue identical IDs in the same millisecond. A restart can also repeat IDs if the new process reuses a machine ID before its clock passes the last timestamp the old process used. A primary key catches duplicate IDs. Add a unique index to other Snowflake columns that must be unique.
+
+#### Puma in cluster mode
+
+Give each worker its own value before the app loads:
 
 ```ruby
 # config/puma.rb
@@ -128,29 +168,17 @@ before_worker_boot do |index|
 end
 ```
 
+Then set `machine_id` to a proc in the initializer:
+
 ```ruby
-# config/initializers/snowflaked.rb
-Snowflaked.configure do |config|
-  config.machine_id = -> { ENV.fetch("WORKER_MACHINE_ID", "1023") }
-end
+config.machine_id = -> { ENV.fetch("WORKER_MACHINE_ID", "1023") }
 ```
 
-The parent has no worker index, so the example gives it `1023`. Do not assign `1023` to a worker. Without a default, `ENV.fetch` raises `KeyError` in the parent. Use Puma 7 or later for `before_worker_boot`; older versions call it `on_worker_boot`.
+With `preload_app!`, Snowflaked calls the proc twice: once in the Puma master during `configure`, before any worker exists, and again in each worker on its first ID. The master has no worker index, so it gets `1023`. Do not give `1023` to a worker. Other processes that load the same initializer, such as job processes and consoles, also get `1023` unless you set `WORKER_MACHINE_ID` for them. Use Puma 7 or later for `before_worker_boot`. Older versions call it `on_worker_boot`.
 
-> [!WARNING]
-> Each process has its own sequence counter. Two workers with the same machine ID can issue identical IDs in the same millisecond. A restart can also cause duplicates if the new process reuses a machine ID before its clock advances past the last timestamp the previous process used.
+#### Kubernetes
 
-Auto-detection cannot guarantee uniqueness. Forked workers on the same host inherit the hash seed, so PIDs that differ by a multiple of 1024 produce the same machine ID. A primary key catches duplicate IDs. Add a unique index to other Snowflake columns that must be unique.
-
-### Machine ID Resolution
-
-If `machine_id` is not explicitly configured, it resolves in this order:
-
-1. `SNOWFLAKED_MACHINE_ID` environment variable
-2. `MACHINE_ID` environment variable
-3. A value derived from the hostname and process ID
-
-For Kubernetes deployments, only set an explicit machine ID if each pod runs a **single** generating process (e.g. Puma in single mode). A StatefulSet ordinal or pod index is then a good source of unique values:
+Set `POD_INDEX` from the pod index for the Puma example above. For pods that run one generating process, set `SNOWFLAKED_MACHINE_ID` directly:
 
 ```yaml
 env:
@@ -159,8 +187,6 @@ env:
       fieldRef:
         fieldPath: metadata.annotations['apps.kubernetes.io/pod-index']
 ```
-
-With Puma in cluster mode, set `POD_INDEX` from the pod index instead and use the resolver example in [Machine ID](#machine-id).
 
 ### Clock Safety
 
