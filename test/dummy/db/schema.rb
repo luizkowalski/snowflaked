@@ -14,7 +14,7 @@
 
 ActiveRecord::Schema.define(version: 20_240_101_000_000) do
   # These are extensions that must be enabled in order to support this database
-  enable_extension "pg_catalog.plpgsql"
+  enable_extension "plpgsql", schema: "pg_catalog"
 
   create_table "users", force: :cascade do |t|
     t.bigint "external_id", comment: "snowflaked"
