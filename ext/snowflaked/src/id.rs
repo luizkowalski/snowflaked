@@ -1,5 +1,9 @@
 use snowflaked::Snowflake;
 
+/// First millisecond past the 41-bit timestamp field. `i64::from_parts` masks the timestamp
+/// to 41 bits, so from here on IDs would wrap and repeat earlier ones.
+const TIMESTAMP_LIMIT: u64 = 1 << 41;
+
 pub struct IdParts {
     timestamp: u64,
     instance: u64,
@@ -26,7 +30,7 @@ impl Snowflake for IdParts {
 
 impl IdParts {
     pub fn encode(self) -> Option<i64> {
-        (self.timestamp < 1 << 41).then(|| i64::from_parts(self.timestamp, self.instance, self.sequence))
+        (self.timestamp < TIMESTAMP_LIMIT).then(|| i64::from_parts(self.timestamp, self.instance, self.sequence))
     }
 }
 
@@ -36,13 +40,13 @@ mod tests {
 
     #[test]
     fn last_millisecond_can_fill_all_signed_id_bits() {
-        let parts = IdParts::from_parts((1 << 41) - 1, 1023, 4095);
+        let parts = IdParts::from_parts(TIMESTAMP_LIMIT - 1, 1023, 4095);
         assert_eq!(parts.encode(), Some(i64::MAX));
     }
 
     #[test]
     fn first_millisecond_past_the_limit_cannot_wrap_to_zero() {
-        let parts = IdParts::from_parts(1 << 41, 0, 0);
+        let parts = IdParts::from_parts(TIMESTAMP_LIMIT, 0, 0);
         assert_eq!(parts.encode(), None);
     }
 }
