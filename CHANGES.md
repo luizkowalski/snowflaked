@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## main (unreleased)
+
+## 0.4.0
 
 - **breaking**: `epoch` has no default. `configure` and the first ID raise `ConfigurationError` until you set it. 0.3.0 changed the default from the Unix epoch to 2024-01-01 without a warning, so apps that upgraded from 0.2.0 or earlier without setting `epoch` got new IDs on a different epoch. Set `epoch = nil` if your IDs came from 0.2.0 or earlier, or `Time.utc(2024, 1, 1)` if you started on 0.3.0. If you upgraded from 0.2.0 to 0.3.0 without setting `epoch`, your table has IDs on both epochs: `Snowflaked.timestamp` returns dates about 54 years in the future for the older IDs, and they sort after the newer ones. `Snowflaked::DEFAULT_EPOCH` is removed
 - fix: `Snowflaked.id` raises `RangeError` when the 41-bit timestamp runs out, on 2093-09-06 with a 2024-01-01 epoch or 2039-09-07 with `epoch = nil`
