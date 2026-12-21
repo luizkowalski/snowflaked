@@ -14,6 +14,7 @@ gem "rake-compiler"
 gem "activerecord", ">= 7.0"
 gem "pg"
 gem "railties", ">= 7.0"
+gem "tzinfo-data", platforms: :windows
 
 gem "rubocop", require: false
 gem "rubocop-md", require: false

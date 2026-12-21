@@ -329,6 +329,7 @@ DEPENDENCIES
   rubocop-rails
   rubocop-rake
   snowflaked!
+  tzinfo-data
   uri (= 1.1.1)
 
 CHECKSUMS

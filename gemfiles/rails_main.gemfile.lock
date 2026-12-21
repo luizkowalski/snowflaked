@@ -359,6 +359,7 @@ DEPENDENCIES
   rubocop-rails
   rubocop-rake
   snowflaked!
+  tzinfo-data
 
 CHECKSUMS
   action_text-trix (2.1.21) sha256=819376b7972a2f6a94263b66aa9199efd16a1349999aefb83ca691cb33dca982
