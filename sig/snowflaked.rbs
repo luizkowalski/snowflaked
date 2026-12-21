@@ -26,6 +26,14 @@ module Snowflaked
     def checked_machine_id: (untyped value) -> Integer
   end
 
+  module MachineIdLease
+    LOCK_NAMESPACE: Integer
+
+    def self.enable: () -> true
+    def self.enabled?: () -> boolish
+    def self.acquire: () -> Integer
+  end
+
   def self.configuration: () -> Configuration
   def self.configure: () ?{ (Configuration) -> void } -> Configuration
   def self.id: () -> Integer

@@ -12,6 +12,7 @@ gem "minitest", "< 6"
 gem "net-imap", ">= 0.6.0"
 gem "parallel"
 gem "pg"
+gem "puma", require: false
 gem "rails", "~> 8.0", "< 8.1"
 gem "railties", ">= 7.0"
 gem "rake"

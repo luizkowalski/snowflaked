@@ -11,6 +11,7 @@ gem "irb"
 gem "minitest"
 gem "parallel"
 gem "pg"
+gem "puma", require: false
 gem "rails", "~> 8.1"
 gem "railties", ">= 7.0"
 gem "rake"

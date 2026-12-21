@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "snowflaked/version"
+require_relative "snowflaked/machine_id_lease"
 
 # Load precompiled extension for the current Ruby version
 begin
@@ -19,7 +20,8 @@ module Snowflaked
   EPOCH_REQUIRED = "Snowflaked: set config.epoch. Use nil if your IDs came from snowflaked <= 0.2.0 " \
                    "or you set epoch = nil before. Use Time.utc(2024, 1, 1) if you started on 0.3.0 " \
                    "without setting it. Changing the epoch of existing IDs breaks their dates and order."
-  private_constant :EPOCH_REQUIRED
+  INITIALIZE_LOCK = Mutex.new # audition:disable mutable-constants
+  private_constant :EPOCH_REQUIRED, :INITIALIZE_LOCK
 
   class Error < StandardError; end
   class ConfigurationError < Error; end
@@ -71,11 +73,12 @@ module Snowflaked
 
     private
 
-    # Resolution order: explicit config, then env vars, then an auto fallback.
+    # Resolution order: explicit config, then a lease, then env vars, then an auto fallback.
     # Explicit and env values are range-checked; the fallback is always valid.
     def resolve_machine_id
       return checked_machine_id(@machine_id.call) if @machine_id.is_a?(Proc)
       return @machine_id unless @machine_id.nil?
+      return MachineIdLease.acquire if MachineIdLease.enabled?
 
       env = ENV["SNOWFLAKED_MACHINE_ID"] || ENV.fetch("MACHINE_ID", nil)
       return checked_machine_id(env) if env
@@ -123,7 +126,8 @@ module Snowflaked
     def configure
       yield(configuration) if block_given?
 
-      ensure_initialized!
+      configuration.epoch_ms
+      ensure_initialized! unless MachineIdLease.enabled?
       configuration
     end
 
@@ -166,9 +170,13 @@ module Snowflaked
     def ensure_initialized!
       return if Native.initialized?
 
-      config = configuration
-      Native.init_generator(config.machine_id_value, config.epoch_ms)
-      config.seal!
+      INITIALIZE_LOCK.synchronize do
+        next if Native.initialized?
+
+        config = configuration
+        Native.init_generator(config.machine_id_value, config.epoch_ms)
+        config.seal!
+      end
     end
   end
 end
