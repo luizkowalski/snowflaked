@@ -1,6 +1,6 @@
 [package]
 name = "snowflaked"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 rust-version = "1.85"
 publish = false
@@ -13,4 +13,6 @@ magnus = "0.9"
 rb-sys = "0.9"
 snowflaked = { version = "1.0.3", features = ["sync"] }
 arc-swap = "1.9.1"
+
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"

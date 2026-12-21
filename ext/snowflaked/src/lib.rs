@@ -1,9 +1,9 @@
 //! Native half of the `snowflaked` gem, exposed to Ruby as `Snowflaked::Native`.
 //!
 //! One process-wide generator lives in [`STATE`], tagged with the fork generation
-//! that built it. A `pthread_atfork` child handler bumps [`FORK_GENERATION`], so a
-//! forked child sees a stale tag and rebuilds on first use with whatever machine id
-//! Ruby resolves for it. Ruby owns configuration; this side only builds, reads, and
+//! that built it. On Unix, a `pthread_atfork` child handler bumps [`FORK_GENERATION`],
+//! so a forked child sees a stale tag and rebuilds on first use with whatever machine
+//! id Ruby resolves for it. Windows has no fork, so the generation never changes there. Ruby owns configuration; this side only builds, reads, and
 //! parses.
 
 mod id;
@@ -60,8 +60,22 @@ impl GeneratorState {
     }
 }
 
+#[cfg(unix)]
 extern "C" fn on_fork_child() {
     FORK_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
+#[cfg(unix)]
+fn register_fork_handler(ruby: &Ruby) -> Result<(), Error> {
+    // SAFETY: the child handler only touches an atomic, which is async-signal-safe,
+    // and it stays registered for the life of the process because Ruby never unloads
+    // extensions.
+    let registered = unsafe { libc::pthread_atfork(None, None, Some(on_fork_child)) };
+    if registered != 0 {
+        return Err(Error::new(ruby.exception_runtime_error(), format!("pthread_atfork failed with code {registered}")));
+    }
+
+    Ok(())
 }
 
 fn is_initialized() -> bool {
@@ -149,13 +163,8 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     // expands to in a C extension; magnus has no safe wrapper for it.
     unsafe { rb_sys::rb_ext_ractor_safe(true) };
 
-    // SAFETY: the child handler only touches an atomic, which is async-signal-safe,
-    // and it stays registered for the life of the process because Ruby never unloads
-    // extensions.
-    let registered = unsafe { libc::pthread_atfork(None, None, Some(on_fork_child)) };
-    if registered != 0 {
-        return Err(Error::new(ruby.exception_runtime_error(), format!("pthread_atfork failed with code {registered}")));
-    }
+    #[cfg(unix)]
+    register_fork_handler(ruby)?;
 
     install_panic_hook();
 
