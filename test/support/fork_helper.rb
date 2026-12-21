@@ -2,6 +2,8 @@
 
 module ForkHelpers
   def fork_and_collect(&block)
+    skip "fork is not available on this platform" unless Process.respond_to?(:fork)
+
     IO.pipe do |read_io, write_io|
       pid = fork { write_child_payload(read_io, write_io, block) }
       write_io.close
