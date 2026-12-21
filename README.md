@@ -103,18 +103,32 @@ Use a distinct machine ID for each process that generates IDs. Snowflaked accept
 
 For servers that fork, you can set `machine_id` to a zero-argument proc. Snowflaked calls it during configuration and resolves it again on first use in each child. The result is validated and cached per process.
 
+With Puma in cluster mode, set a distinct value in each worker before the app loads:
+
 ```ruby
-Snowflaked.configure do |config|
-  config.machine_id = -> { ENV.fetch("WORKER_MACHINE_ID") }
+# config/puma.rb
+WORKERS = 4
+workers WORKERS
+
+before_worker_boot do |index|
+  pod = Integer(ENV.fetch("POD_INDEX", "0"), 10)
+  ENV["WORKER_MACHINE_ID"] = ((pod * WORKERS) + index).to_s
 end
 ```
 
-Set `WORKER_MACHINE_ID` before configuration in the parent and give each child a distinct value before its first call to Snowflaked. A fixed value in the parent will be inherited by all workers.
+```ruby
+# config/initializers/snowflaked.rb
+Snowflaked.configure do |config|
+  config.machine_id = -> { ENV.fetch("WORKER_MACHINE_ID", "1023") }
+end
+```
+
+The parent has no worker index, so the example gives it `1023`. Do not assign `1023` to a worker. Without a default, `ENV.fetch` raises `KeyError` in the parent. Use Puma 7 or later for `before_worker_boot`; older versions call it `on_worker_boot`.
 
 > [!WARNING]
 > Each process has its own sequence counter. Two workers with the same machine ID can issue identical IDs in the same millisecond. A restart can also cause duplicates if the new process reuses a machine ID before its clock advances past the last timestamp the previous process used.
 
-Auto-detection cannot guarantee uniqueness. Forked workers on the same host inherit the hash seed, so PIDs that differ by 1024 produce the same machine ID. A primary key catches duplicate IDs. Add a unique index to other Snowflake columns that must be unique.
+Auto-detection cannot guarantee uniqueness. Forked workers on the same host inherit the hash seed, so PIDs that differ by a multiple of 1024 produce the same machine ID. A primary key catches duplicate IDs. Add a unique index to other Snowflake columns that must be unique.
 
 ### Machine ID Resolution
 
@@ -134,7 +148,7 @@ env:
         fieldPath: metadata.annotations['apps.kubernetes.io/pod-index']
 ```
 
-With Puma in cluster mode, use a resolver that assigns a different ID to each worker across all pods.
+With Puma in cluster mode, set `POD_INDEX` from the pod index instead and use the resolver example in [Machine ID](#machine-id).
 
 ### Clock Safety
 
