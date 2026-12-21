@@ -20,6 +20,10 @@ gem "snowflaked"
 ## Quick Start
 
 ```ruby
+Snowflaked.configure do |config|
+  config.epoch = Time.utc(2024, 1, 1)
+end
+
 id = Snowflaked.id
 # => 7193489234823847936
 ```
@@ -86,12 +90,20 @@ end
 ```ruby
 Snowflaked.configure do |config|
   config.machine_id = 42
-  config.epoch = Time.utc(1989, 1, 3) # Defaults to DEFAULT_EPOCH (2024-01-01) if not configured
+  config.epoch = Time.utc(2024, 1, 1)
 end
 ```
 
+`epoch` is required. `configure` and the first ID raise `Snowflaked::ConfigurationError` until you set it. Pick the epoch your existing IDs use:
+
+| Your IDs came from | Set |
+| --- | --- |
+| a new app | `config.epoch = Time.utc(2024, 1, 1)` |
+| snowflaked 0.2.0 or earlier, or `epoch = nil` | `config.epoch = nil` (the Unix epoch) |
+| snowflaked 0.3.0 without an `epoch` setting | `config.epoch = Time.utc(2024, 1, 1)` |
+
 > [!WARNING]
-> The 41-bit timestamp lasts about 69.7 years from the epoch. At the limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. The default epoch reaches this limit on 2093-09-06. With `epoch = nil` (the Unix epoch), the limit is 2039-09-07, and Snowflaked prints a warning when you set it. Plan a move to a new ID column before that date. Changing the epoch of existing IDs breaks their order, because new IDs sort before old ones.
+> The 41-bit timestamp lasts about 69.7 years from the epoch. At the limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. An epoch of 2024-01-01 reaches this limit on 2093-09-06. With `epoch = nil` (the Unix epoch), the limit is 2039-09-07. Plan a move to a new ID column before that date. Do not change the epoch of existing IDs: their timestamps decode to the wrong date, and they sort after all new IDs.
 
 Configuration locks after you call `Snowflaked.configure`, or after the first generated or parsed ID. Set your configuration during application boot. Do this before you start request threads.
 

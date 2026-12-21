@@ -139,14 +139,35 @@ class TestSnowflaked < ActiveSupport::TestCase
                  "epoch_ms must use exact Rational arithmetic; to_f loses 1ms for sub-millisecond epoch values"
   end
 
-  def test_default_epoch_does_not_overflow_before_2093 # rubocop:disable Naming/VariableNumber
-    config = Snowflaked::Configuration.new
-    epoch_ms = config.epoch_ms.to_i
-    max_snowflake_ms = (2**41) - 1
-    overflow_time = Time.at((epoch_ms + max_snowflake_ms) / 1000.0).utc
+  def test_configure_without_epoch_raises # rubocop:disable Metrics/MethodLength
+    error, repaired = fork_and_collect do
+      Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
 
-    assert_operator overflow_time.year, :>=, 2093, "Default epoch causes 41-bit timestamp overflow in #{overflow_time.year}. " \
-                                                   "Set a default epoch of at least 2024-01-01 to push overflow to ~2093."
+      error = begin
+        Snowflaked.configure { |config| config.machine_id = 1 }
+        nil
+      rescue Snowflaked::ConfigurationError => e
+        e.message
+      end
+
+      Snowflaked.configure { |config| config.epoch = Time.utc(2024, 1, 1) }
+      [error, Snowflaked.id.positive?]
+    end
+
+    assert_match(/set config\.epoch/, error)
+    assert repaired, "configuration must stay open so epoch can still be set"
+  end
+
+  def test_first_id_without_epoch_raises
+    error, = fork_and_collect do
+      Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
+      Snowflaked.id
+      ["no error"]
+    rescue Snowflaked::ConfigurationError => e
+      [e.class.name]
+    end
+
+    assert_equal "Snowflaked::ConfigurationError", error
   end
 
   def test_ids_are_non_negative
@@ -221,11 +242,14 @@ class TestSnowflaked < ActiveSupport::TestCase
     assert_raises(Snowflaked::ConfigurationError) { config.machine_id = "0x10" }
   end
 
-  def test_machine_id_resolver_runs_again_after_fork
+  def test_machine_id_resolver_runs_again_after_fork # rubocop:disable Metrics/MethodLength,Metrics/AbcSize
     ids = fork_and_collect do
       Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
       parent = Process.pid
-      Snowflaked.configure { |config| config.machine_id = -> { Process.pid == parent ? 42 : 43 } }
+      Snowflaked.configure do |config|
+        config.epoch = Time.utc(2024, 1, 1)
+        config.machine_id = -> { Process.pid == parent ? 42 : 43 }
+      end
       child_id = fork_and_collect { Snowflaked.machine_id(Snowflaked.id) }
 
       [Snowflaked.machine_id(Snowflaked.id), child_id]
@@ -270,24 +294,23 @@ class TestSnowflaked < ActiveSupport::TestCase
     assert_equal 123, config.machine_id
   end
 
-  def test_nil_epoch_falls_back_to_unix_epoch
-    config = Snowflaked::Configuration.new
-    capture_io { config.epoch = nil }
+  def test_nil_epoch_decodes_unix_epoch_ids
+    unix_ms = 1_797_852_545_439
+    legacy_id = (unix_ms << 22) | (190 << 12)
 
-    assert_nil config.epoch
-    assert_nil config.epoch_ms
+    decoded_ms, = fork_and_collect do
+      Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
+      Snowflaked.configure { |config| config.epoch = nil }
+      [Snowflaked.timestamp_ms(legacy_id)]
+    end
+
+    assert_equal unix_ms, decoded_ms
   end
 
-  def test_nil_epoch_warns_about_2039_limit
+  def test_nil_epoch_is_silent
     config = Snowflaked::Configuration.new
 
-    assert_output(nil, /2039-09-07/) { config.epoch = nil }
-  end
-
-  def test_time_epoch_does_not_warn
-    config = Snowflaked::Configuration.new
-
-    assert_silent { config.epoch = Time.utc(2024, 1, 1) }
+    assert_silent { config.epoch = nil }
   end
 
   def test_future_epoch_raises

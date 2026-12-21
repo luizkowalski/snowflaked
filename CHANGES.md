@@ -2,9 +2,9 @@
 
 ## main
 
-- fix: `Snowflaked.id` raises `RangeError` when the 41-bit timestamp runs out, on 2093-09-06 with the default epoch or 2039-09-07 with `epoch = nil`
+- **breaking**: `epoch` has no default. `configure` and the first ID raise `ConfigurationError` until you set it. 0.3.0 changed the default from the Unix epoch to 2024-01-01 without a warning, so apps that upgraded from 0.2.0 or earlier without setting `epoch` got new IDs on a different epoch. Set `epoch = nil` if your IDs came from 0.2.0 or earlier, or `Time.utc(2024, 1, 1)` if you started on 0.3.0. If you upgraded from 0.2.0 to 0.3.0 without setting `epoch`, your table has IDs on both epochs: `Snowflaked.timestamp` returns dates about 54 years in the future for the older IDs, and they sort after the newer ones
+- fix: `Snowflaked.id` raises `RangeError` when the 41-bit timestamp runs out, on 2093-09-06 with a 2024-01-01 epoch or 2039-09-07 with `epoch = nil`
 - fix: reject non-integer numeric machine IDs (such as `1.9` or `5.0`) that previously truncated to integers, and parse machine ID strings as base 10, so `"010"` is 10 instead of 8
-- feat: warn when `epoch = nil` is set, because IDs run out on 2039-09-07
 - feat: `machine_id` accepts a proc so each forked worker can resolve its own ID
 - docs: the README no longer recommends leaving `machine_id` unset in Puma cluster mode. Auto-derived IDs can collide across pods. Use a `machine_id` proc with `before_worker_boot` (see [Machine ID](README.md#machine-id))
 - fix: a failed native init (bad `machine_id` or `epoch`) no longer seals the configuration, so the error can be corrected without a restart

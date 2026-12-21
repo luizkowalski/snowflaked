@@ -16,11 +16,10 @@ require_relative "snowflaked/railtie" if defined?(Rails::Railtie)
 
 module Snowflaked
   MAX_MACHINE_ID = 1023
-  DEFAULT_EPOCH = Time.utc(2024, 1, 1).freeze
-  UNIX_EPOCH_WARNING = "Snowflaked: epoch = nil uses the Unix epoch, so IDs run out on 2039-09-07 " \
-                       "and Snowflaked.id raises RangeError after that. Plan a move to a new ID column " \
-                       "before then. Changing the epoch of existing IDs breaks their order."
-  private_constant :UNIX_EPOCH_WARNING
+  EPOCH_REQUIRED = "Snowflaked: set config.epoch. Use nil if your IDs came from snowflaked <= 0.2.0 " \
+                   "or you set epoch = nil before. Use Time.utc(2024, 1, 1) if you started on 0.3.0 " \
+                   "without setting it. Changing the epoch of existing IDs breaks their dates and order."
+  private_constant :EPOCH_REQUIRED
 
   class Error < StandardError; end
   class ConfigurationError < Error; end
@@ -30,7 +29,6 @@ module Snowflaked
 
     def initialize
       @machine_id = nil
-      @epoch      = DEFAULT_EPOCH
       @sealed     = false
     end
 
@@ -49,8 +47,6 @@ module Snowflaked
 
       @epoch    = checked_epoch(value)
       @epoch_ms = nil
-
-      warn(UNIX_EPOCH_WARNING, uplevel: 1) if value.nil?
     end
 
     def seal!
@@ -67,6 +63,7 @@ module Snowflaked
     end
 
     def epoch_ms
+      raise ConfigurationError, EPOCH_REQUIRED unless defined?(@epoch)
       return nil unless @epoch
 
       @epoch_ms ||= (@epoch.to_r * 1000).to_i
