@@ -6,17 +6,17 @@
 //! id Ruby resolves for it. Windows has no fork, so the generation never changes there. Ruby owns configuration; this side only builds, reads, and
 //! parses.
 
-mod clock;
 mod id;
 
 use std::any::Any;
+use std::hint;
 use std::panic;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
 use arc_swap::ArcSwapOption;
-use clock::ClockRollback;
 use id::IdParts;
 use magnus::value::{Lazy, StaticSymbol};
 use magnus::{function, prelude::*, Error, RHash, Ruby};
@@ -27,11 +27,11 @@ use snowflaked::{Builder, Snowflake};
 /// rejects anything above it.
 const MAX_MACHINE_ID: u16 = 1023;
 
+const MAX_SEQUENCE: u64 = 4095;
+
 /// Panic messages `snowflaked` 1.0 raises when the clock steps backwards
 /// (`sync.rs` in `generate` and `time.rs` in `SystemTime::elapsed`).
 const CLOCK_PANIC_MESSAGES: [&str; 2] = ["Clock has moved backwards", "clock went backwards"];
-
-const NOT_EXHAUSTED: u64 = u64::MAX;
 
 static STATE: ArcSwapOption<GeneratorState> = ArcSwapOption::const_empty();
 static FORK_GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -44,7 +44,7 @@ struct GeneratorState {
     generator: Generator,
     epoch_ms: u64,
     generation: u64,
-    exhausted_ms: AtomicU64,
+    full_ms: AtomicU64,
 }
 
 impl GeneratorState {
@@ -53,12 +53,13 @@ impl GeneratorState {
         let epoch = UNIX_EPOCH + Duration::from_millis(epoch_ms);
         let generator = builder.epoch(epoch).build();
         let generation = FORK_GENERATION.load(Ordering::Relaxed);
+        let full_ms = AtomicU64::new(0);
 
         Some(Self {
             generator,
             epoch_ms,
             generation,
-            exhausted_ms: AtomicU64::new(NOT_EXHAUSTED),
+            full_ms,
         })
     }
 
@@ -66,35 +67,22 @@ impl GeneratorState {
         self.generation == FORK_GENERATION.load(Ordering::Relaxed)
     }
 
-    fn generate(&self) -> Result<IdParts, ClockRollback> {
-        self.wait_out_exhausted_ms()?;
+    fn generate(&self) -> thread::Result<IdParts> {
+        while self.is_current_ms_full() {
+            hint::spin_loop();
+        }
 
-        let parts = panic::catch_unwind(|| self.generator.generate::<IdParts>()).map_err(|_| ClockRollback)?;
-        self.record_exhaustion(&parts);
+        let parts = panic::catch_unwind(|| self.generator.generate::<IdParts>())?;
+        if parts.sequence() == MAX_SEQUENCE {
+            self.full_ms.store(parts.timestamp(), Ordering::Relaxed);
+        }
 
         Ok(parts)
     }
 
-    fn record_exhaustion(&self, parts: &IdParts) {
-        if parts.is_last_in_millisecond() {
-            self.exhausted_ms.store(parts.timestamp(), Ordering::Relaxed);
-        }
-    }
-
-    fn wait_out_exhausted_ms(&self) -> Result<(), ClockRollback> {
-        let exhausted_ms = self.exhausted_ms.load(Ordering::Relaxed);
-        if exhausted_ms == NOT_EXHAUSTED {
-            return Ok(());
-        }
-
-        clock::wait_past(exhausted_ms, || self.elapsed_ms())?;
-        let _ = self.exhausted_ms.compare_exchange(exhausted_ms, NOT_EXHAUSTED, Ordering::Relaxed, Ordering::Relaxed);
-
-        Ok(())
-    }
-
-    fn elapsed_ms(&self) -> Option<u64> {
-        self.generator.epoch().elapsed().ok().map(|elapsed| elapsed.as_millis() as u64)
+    fn is_current_ms_full(&self) -> bool {
+        let full_ms = self.full_ms.load(Ordering::Relaxed);
+        self.generator.epoch().elapsed().is_ok_and(|elapsed| elapsed.as_millis() == u128::from(full_ms))
     }
 
     fn timestamp_ms(&self, id: u64) -> u64 {
@@ -152,7 +140,7 @@ fn with_state<T>(ruby: &Ruby, f: impl FnOnce(&GeneratorState) -> T) -> Result<T,
 
 fn generate(ruby: &Ruby) -> Result<i64, Error> {
     let generated = with_state(ruby, GeneratorState::generate)?;
-    let parts = generated.map_err(|ClockRollback| Error::new(ruby.exception_runtime_error(), "Snowflaked: system clock moved backwards; cannot generate a monotonic ID"))?;
+    let parts = generated.map_err(|_| Error::new(ruby.exception_runtime_error(), "Snowflaked: system clock moved backwards; cannot generate a monotonic ID"))?;
     parts
         .encode()
         .ok_or_else(|| Error::new(ruby.exception_range_error(), "Snowflaked: timestamp exceeds 41 bits for the configured epoch"))
@@ -225,29 +213,4 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     native.define_singleton_method("initialized?", function!(is_initialized, 0))?;
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn state_after_id_60s_ahead(sequence: u64) -> GeneratorState {
-        let state = GeneratorState::try_new(1, 0).expect("machine id is in range");
-        let ahead_ms = state.elapsed_ms().expect("the clock is past 1970") + 60_000;
-        state.record_exhaustion(&IdParts::from_parts(ahead_ms, 1, sequence));
-        state
-    }
-
-    #[test]
-    fn keeps_failing_while_the_clock_is_behind_an_exhausted_millisecond() {
-        let state = state_after_id_60s_ahead(4095);
-
-        assert!(state.generate().is_err());
-        assert!(state.generate().is_err());
-    }
-
-    #[test]
-    fn does_not_wait_when_the_millisecond_has_sequences_left() {
-        assert!(state_after_id_60s_ahead(4094).generate().is_ok());
-    }
 }
