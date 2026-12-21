@@ -2,7 +2,7 @@
 
 module ForkHelpers
   def fork_and_collect(&block)
-    skip "fork is not available on this platform" unless Process.respond_to?(:fork)
+    skip "fork is not available on Windows" if Gem.win_platform?
 
     IO.pipe do |read_io, write_io|
       pid = fork { write_child_payload(read_io, write_io, block) }
