@@ -9,12 +9,15 @@
 mod id;
 
 use std::any::Any;
+use std::hint;
 use std::panic;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
 use arc_swap::ArcSwapOption;
+use id::IdParts;
 use magnus::value::{Lazy, StaticSymbol};
 use magnus::{function, prelude::*, Error, RHash, Ruby};
 use snowflaked::sync::Generator;
@@ -23,6 +26,8 @@ use snowflaked::{Builder, Snowflake};
 /// Largest instance id the 10-bit machine field can hold; `Builder::instance_checked`
 /// rejects anything above it.
 const MAX_MACHINE_ID: u16 = 1023;
+
+const MAX_SEQUENCE: u64 = 4095;
 
 /// Panic messages `snowflaked` 1.0 raises when the clock steps backwards
 /// (`sync.rs` in `generate` and `time.rs` in `SystemTime::elapsed`).
@@ -39,6 +44,7 @@ struct GeneratorState {
     generator: Generator,
     epoch_ms: u64,
     generation: u64,
+    full_ms: AtomicU64,
 }
 
 impl GeneratorState {
@@ -47,12 +53,37 @@ impl GeneratorState {
         let epoch = UNIX_EPOCH + Duration::from_millis(epoch_ms);
         let generator = builder.epoch(epoch).build();
         let generation = FORK_GENERATION.load(Ordering::Relaxed);
+        let full_ms = AtomicU64::new(0);
 
-        Some(Self { generator, epoch_ms, generation })
+        Some(Self {
+            generator,
+            epoch_ms,
+            generation,
+            full_ms,
+        })
     }
 
     fn is_current(&self) -> bool {
         self.generation == FORK_GENERATION.load(Ordering::Relaxed)
+    }
+
+    fn generate(&self) -> thread::Result<IdParts> {
+        // If the clock steps back, the crate's own wait blocks until it catches up, so never let it start.
+        while self.is_current_ms_full() {
+            hint::spin_loop();
+        }
+
+        let parts = panic::catch_unwind(|| self.generator.generate::<IdParts>())?;
+        if parts.sequence() == MAX_SEQUENCE {
+            self.full_ms.store(parts.timestamp(), Ordering::Relaxed);
+        }
+
+        Ok(parts)
+    }
+
+    fn is_current_ms_full(&self) -> bool {
+        let full_ms = self.full_ms.load(Ordering::Relaxed);
+        self.generator.epoch().elapsed().is_ok_and(|elapsed| elapsed.as_millis() == u128::from(full_ms))
     }
 
     fn timestamp_ms(&self, id: u64) -> u64 {
@@ -109,7 +140,7 @@ fn with_state<T>(ruby: &Ruby, f: impl FnOnce(&GeneratorState) -> T) -> Result<T,
 }
 
 fn generate(ruby: &Ruby) -> Result<i64, Error> {
-    let generated = with_state(ruby, |state| panic::catch_unwind(|| state.generator.generate::<id::IdParts>()))?;
+    let generated = with_state(ruby, GeneratorState::generate)?;
     let parts = generated.map_err(|_| Error::new(ruby.exception_runtime_error(), "Snowflaked: system clock moved backwards; cannot generate a monotonic ID"))?;
     parts
         .encode()

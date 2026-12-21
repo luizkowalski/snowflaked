@@ -17,6 +17,8 @@ require "active_record"
 require "benchmark/ips"
 require "snowflaked"
 
+Snowflaked.configure { |config| config.epoch = Time.utc(2024, 1, 1) }
+
 ActiveRecord::Base.establish_connection(
   adapter: "postgresql",
   database: "snowflaked_benchmark",
