@@ -18,7 +18,7 @@ jobs:
           supported-ruby-platforms: |
             exclude: ['x64-mingw32', 'x64-mingw-ucrt']
           stable-ruby-versions: |
-            exclude: ['x64-mingw32', 'x64-mingw-ucrt']
+            exclude: ['head']
 
   cross-gem:
     name: Build native gems
