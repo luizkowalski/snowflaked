@@ -1,23 +1,21 @@
 # Changelog
 
-## main
+## 0.4.0 (unreleased)
 
-- **breaking**: `epoch` has no default. `configure` and the first ID raise `ConfigurationError` until you set it. 0.3.0 changed the default from the Unix epoch to 2024-01-01 without a warning, so apps that upgraded from 0.2.0 or earlier without setting `epoch` got new IDs on a different epoch. Set `epoch = nil` if your IDs came from 0.2.0 or earlier, or `Time.utc(2024, 1, 1)` if you started on 0.3.0. If you upgraded from 0.2.0 to 0.3.0 without setting `epoch`, your table has IDs on both epochs: `Snowflaked.timestamp` returns dates about 54 years in the future for the older IDs, and they sort after the newer ones
+- **breaking**: `epoch` has no default. `configure` and the first ID raise `ConfigurationError` until you set it. 0.3.0 changed the default from the Unix epoch to 2024-01-01 without a warning, so apps that upgraded from 0.2.0 or earlier without setting `epoch` got new IDs on a different epoch. Set `epoch = nil` if your IDs came from 0.2.0 or earlier, or `Time.utc(2024, 1, 1)` if you started on 0.3.0. If you upgraded from 0.2.0 to 0.3.0 without setting `epoch`, your table has IDs on both epochs: `Snowflaked.timestamp` returns dates about 54 years in the future for the older IDs, and they sort after the newer ones. `Snowflaked::DEFAULT_EPOCH` is removed
 - fix: `Snowflaked.id` raises `RangeError` when the 41-bit timestamp runs out, on 2093-09-06 with a 2024-01-01 epoch or 2039-09-07 with `epoch = nil`
 - fix: reject non-integer numeric machine IDs (such as `1.9` or `5.0`) that previously truncated to integers, and parse machine ID strings as base 10, so `"010"` is 10 instead of 8
 - feat: `machine_id` accepts a proc so each forked worker can resolve its own ID
-- docs: the README no longer recommends leaving `machine_id` unset in Puma cluster mode. Auto-derived IDs can collide across pods. Use a `machine_id` proc with `before_worker_boot` (see [Machine ID](README.md#machine-id))
 - fix: a failed native init (bad `machine_id` or `epoch`) no longer seals the configuration, so the error can be corrected without a restart
 - fix: `epoch` must be a `Time` (or `TimeWithZone`) between 1970-01-01 and now. Strings and pre-1970 values raise `ConfigurationError` instead of being silently read as a Rational or failing with `RangeError`
 - fix: an out-of-range `machine_id` reaching the native extension raises `ArgumentError` instead of a non-rescuable `fatal`
 - perf: fork detection moved to a `pthread_atfork` handler, so `Snowflaked.id` no longer calls `getpid` twice per ID. `parse` uses cached static symbols
 - fix: mark the native extension Ractor-safe (`rb_ext_ractor_safe`), so `Snowflaked.id` and the other readers work from a non-main Ractor instead of raising `Ractor::UnsafeError`. Set up the gem on the main Ractor first, as documented
 - fix: generate IDs in `before_create` instead of `before_validation`, so `save(validate: false)` gets IDs; `insert_all`/`upsert_all` still skip generation (documented). IDs are no longer available during validations
-- fix: validate that `epoch` is a time-like value in the past; `epoch = nil` (Unix epoch) remains supported
 - fix: silence the Rust panic output for the expected clock-backwards panic; it is still raised as a `RuntimeError`
-- docs: warn that sharing a `machine_id` across processes (e.g. fixed `SNOWFLAKED_MACHINE_ID` with clustered Puma) can produce duplicate IDs; document auto-detection collision odds and clock-backwards behavior
+- docs: rewrite the [Configuration](README.md#configuration) section with one `configure` example. It documents how to choose an epoch, the machine ID resolution order (`config.machine_id` takes priority over `SNOWFLAKED_MACHINE_ID` and `MACHINE_ID`), the collision odds of the hostname and PID fallback across hosts, which processes need their own machine ID, Puma cluster mode and Kubernetes setup, and clock-backwards behavior. It no longer recommends leaving `machine_id` unset in Puma cluster mode
 
-# 0.3.0 (2026-07-17)
+## 0.3.0 (2026-07-17)
 
 - feat: epoch now defaults to Jan 1st. 2024, old behavior can be maintained by setting epoch to nil in the configuration
 - chore: dropped support to Rails <= 7.2 and ruby < 3.3
