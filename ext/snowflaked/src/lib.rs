@@ -68,6 +68,7 @@ impl GeneratorState {
     }
 
     fn generate(&self) -> thread::Result<IdParts> {
+        // If the clock steps back, the crate's own wait blocks until it catches up, so never let it start.
         while self.is_current_ms_full() {
             hint::spin_loop();
         }
