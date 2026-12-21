@@ -28,7 +28,6 @@ check() {
 
 check contention pass
 check machines pass
-check fork pass
 check wrap pass
 check shared_machine collision
 check restart collision

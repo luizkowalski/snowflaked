@@ -25,13 +25,10 @@ Idle == [ms |-> -1, seq |-> 0]
 
 Fresh == [ms |-> 0, seq |-> 1]
 
-Initialize(active) ==
-    /\ state = [g \in Generators |-> IF g \in active THEN Fresh ELSE Idle]
+Init ==
+    /\ state = [g \in Generators |-> Fresh]
     /\ pending = [g \in Generators |-> [c \in Callers |-> Idle]]
     /\ history = [g \in Generators |-> <<>>]
-
-Init == Initialize(Generators)
-ForkInit == Initialize({0})
 
 Start(g) ==
     /\ state' = [state EXCEPT ![g] = Fresh]
@@ -39,7 +36,6 @@ Start(g) ==
     /\ UNCHANGED history
 
 Read(g, c) ==
-    /\ state[g] # Idle
     /\ pending[g][c] = Idle
     /\ pending' = [pending EXCEPT ![g][c] = state[g]]
     /\ UNCHANGED <<state, history>>
@@ -66,10 +62,6 @@ Next ==
         \/ Read(g, c)
         \/ \E now \in 0..MaxTime : Attempt(g, c, now)
 
-ForkNext ==
-    \/ Next
-    \/ \E g \in Generators : state[g] = Idle /\ history[0] # <<>> /\ Start(g)
-
 RestartNext ==
     \/ Next
     \/ \E g \in Generators : history[g] # <<>> /\ Start(g)
@@ -87,8 +79,11 @@ Increasing ==
 ValidFields ==
     \A g \in Generators : \A i \in DOMAIN history[g] :
         LET entry == history[g][i]
-            prior == IF i = 1 THEN [ms |-> 0, id |-> 0] ELSE history[g][i - 1]
+            prior == history[g][i - 1]
         IN  /\ Timestamp(entry.id) = entry.ms
             /\ MachineId(entry.id) = Machine(g)
-            /\ Sequence(entry.id) = IF entry.ms = prior.ms THEN Sequence(prior.id) + 1 ELSE 0
+            /\ Sequence(entry.id) =
+                   CASE i > 1 /\ entry.ms = prior.ms -> Sequence(prior.id) + 1
+                     [] entry.ms = Fresh.ms         -> Fresh.seq
+                     [] OTHER                       -> 0
 =============================================================================

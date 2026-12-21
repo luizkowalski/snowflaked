@@ -8,9 +8,8 @@ writes one log per model. The gem and Ruby tests do not need Java.
 | --- | --- | --- |
 | `contention` | Two callers share one generator | Unique, increasing IDs with correct fields |
 | `machines` | Independent generators use machine IDs 0 and 1023 | Unique IDs across both, increasing within each |
-| `fork` | A child starts with a distinct machine ID | No duplicates across parent and child |
 | `wrap` | A generator reaches its timestamp limit | It emits no out-of-range IDs |
-| `shared_machine` | A child shares its parent's machine ID | Both can issue the same ID |
+| `shared_machine` | Two generators share one machine ID | Both can issue the same ID |
 | `restart` | A process restarts with the same machine ID and timestamp | The sequence can repeat |
 | `unchecked_wrap` | The timestamp check is disabled | Milliseconds 1 and 5 can encode the same ID |
 
@@ -33,8 +32,8 @@ from a common epoch.
    the initial sequence is one. When the next sequence wraps to zero,
    the caller must wait for a later millisecond. The timestamp check
    suppresses output when the elapsed time no longer fits.
-4. `Start` gives a child or restarted process a fresh counter. The model
-   keeps prior outputs so it can detect reuse across process lifetimes.
+4. `Start` gives a restarted process a fresh counter. The model keeps
+   prior outputs so it can detect reuse across process lifetimes.
 
 TLC explores all reachable states within each configuration. `Unique`
 checks for repeats within and across generators. `Increasing` checks
