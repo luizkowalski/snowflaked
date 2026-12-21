@@ -3,7 +3,7 @@
 ## main
 
 - fix: `Snowflaked.id` raises `RangeError` when the 41-bit timestamp runs out, on 2093-09-06 with the default epoch or 2039-09-07 with `epoch = nil`
-- fix: reject fractional machine IDs that previously truncated to integers
+- fix: reject non-integer numeric machine IDs (such as `1.9` or `5.0`) that previously truncated to integers, and parse machine ID strings as base 10, so `"010"` is 10 instead of 8
 - feat: `machine_id` accepts a proc so each forked worker can resolve its own ID
 - fix: a failed native init (bad `machine_id` or `epoch`) no longer seals the configuration, so the error can be corrected without a restart
 - fix: `epoch` must be a `Time` (or `TimeWithZone`) between 1970-01-01 and now. Strings and pre-1970 values raise `ConfigurationError` instead of being silently read as a Rational or failing with `RangeError`

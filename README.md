@@ -99,7 +99,7 @@ If you use Ractors, set your configuration before you start any other Ractor. Se
 
 ### Machine ID
 
-Use a distinct machine ID for each process that generates IDs. Snowflaked accepts integers and integer strings from `0` to `1023`. Fractional values raise `Snowflaked::ConfigurationError`.
+Use a distinct machine ID for each process that generates IDs. Snowflaked accepts integers and base-10 integer strings from `0` to `1023`. Other values, such as `1.9`, `5.0` or `"0x10"`, raise `Snowflaked::ConfigurationError`.
 
 For servers that fork, you can set `machine_id` to a zero-argument proc. Snowflaked calls it during configuration and resolves it again on first use in each child. The result is validated and cached per process.
 

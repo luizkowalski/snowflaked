@@ -91,9 +91,9 @@ module Snowflaked
       raise ConfigurationError, "epoch must be a Time between 1970-01-01 and now, got #{value.inspect}"
     end
 
-    # Coerce to Integer and ensure it fits in 0..MAX_MACHINE_ID, else raise.
+    # Parse strings as base 10 and ensure the Integer fits in 0..MAX_MACHINE_ID, else raise.
     def checked_machine_id(value)
-      id = value.is_a?(String) ? Integer(value, exception: false) : value
+      id = value.is_a?(String) ? Integer(value, 10, exception: false) : value
       return id if id.is_a?(Integer) && id.between?(0, MAX_MACHINE_ID)
 
       raise ConfigurationError, "machine_id must be an integer between 0 and #{MAX_MACHINE_ID}, got #{value.inspect}"

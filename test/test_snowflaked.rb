@@ -208,6 +208,19 @@ class TestSnowflaked < ActiveSupport::TestCase
     assert_equal 1023, config.machine_id_value
   end
 
+  def test_zero_padded_machine_id_string_is_decimal
+    config = Snowflaked::Configuration.new
+    config.machine_id = "010"
+
+    assert_equal 10, config.machine_id_value
+  end
+
+  def test_hex_machine_id_string_raises
+    config = Snowflaked::Configuration.new
+
+    assert_raises(Snowflaked::ConfigurationError) { config.machine_id = "0x10" }
+  end
+
   def test_machine_id_resolver_runs_again_after_fork
     ids = fork_and_collect do
       Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
