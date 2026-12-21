@@ -2,11 +2,15 @@
 
 ## main
 
+- fix: `Snowflaked.id` raises `RangeError` when the 41-bit timestamp runs out, on 2093-09-06 with the default epoch or 2039-09-07 with `epoch = nil`
+- fix: reject non-integer numeric machine IDs (such as `1.9` or `5.0`) that previously truncated to integers, and parse machine ID strings as base 10, so `"010"` is 10 instead of 8
+- feat: warn when `epoch = nil` is set, because IDs run out on 2039-09-07
+- feat: `machine_id` accepts a proc so each forked worker can resolve its own ID
+- docs: the README no longer recommends leaving `machine_id` unset in Puma cluster mode. Auto-derived IDs can collide across pods. Use a `machine_id` proc with `before_worker_boot` (see [Machine ID](README.md#machine-id))
 - fix: a failed native init (bad `machine_id` or `epoch`) no longer seals the configuration, so the error can be corrected without a restart
 - fix: `epoch` must be a `Time` (or `TimeWithZone`) between 1970-01-01 and now. Strings and pre-1970 values raise `ConfigurationError` instead of being silently read as a Rational or failing with `RangeError`
 - fix: an out-of-range `machine_id` reaching the native extension raises `ArgumentError` instead of a non-rescuable `fatal`
 - perf: fork detection moved to a `pthread_atfork` handler, so `Snowflaked.id` no longer calls `getpid` twice per ID. `parse` uses cached static symbols
-- docs: note the 41-bit timestamp lifetime: `epoch = nil` wraps on 2039-09-07, the default epoch on 2093-09-06
 - fix: mark the native extension Ractor-safe (`rb_ext_ractor_safe`), so `Snowflaked.id` and the other readers work from a non-main Ractor instead of raising `Ractor::UnsafeError`. Set up the gem on the main Ractor first, as documented
 - fix: generate IDs in `before_create` instead of `before_validation`, so `save(validate: false)` gets IDs; `insert_all`/`upsert_all` still skip generation (documented). IDs are no longer available during validations
 - fix: validate that `epoch` is a time-like value in the past; `epoch = nil` (Unix epoch) remains supported

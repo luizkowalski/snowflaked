@@ -6,6 +6,8 @@
 //! Ruby resolves for it. Ruby owns configuration; this side only builds, reads, and
 //! parses.
 
+mod id;
+
 use std::any::Any;
 use std::panic;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -93,9 +95,11 @@ fn with_state<T>(ruby: &Ruby, f: impl FnOnce(&GeneratorState) -> T) -> Result<T,
 }
 
 fn generate(ruby: &Ruby) -> Result<i64, Error> {
-    let generated = with_state(ruby, |state| panic::catch_unwind(|| state.generator.generate::<i64>()))?;
-
-    generated.map_err(|_| Error::new(ruby.exception_runtime_error(), "Snowflaked: system clock moved backwards; cannot generate a monotonic ID"))
+    let generated = with_state(ruby, |state| panic::catch_unwind(|| state.generator.generate::<id::IdParts>()))?;
+    let parts = generated.map_err(|_| Error::new(ruby.exception_runtime_error(), "Snowflaked: system clock moved backwards; cannot generate a monotonic ID"))?;
+    parts
+        .encode()
+        .ok_or_else(|| Error::new(ruby.exception_range_error(), "Snowflaked: timestamp exceeds 41 bits for the configured epoch"))
 }
 
 fn parse(ruby: &Ruby, id: u64) -> Result<RHash, Error> {

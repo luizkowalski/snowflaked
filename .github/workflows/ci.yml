@@ -7,6 +7,13 @@ on:
     branches: [main]
 
 jobs:
+  tla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash test/tla/check.sh
+
   lint:
     timeout-minutes: 5
     runs-on: ubuntu-latest
@@ -28,6 +35,9 @@ jobs:
 
       - name: Rustfmt
         run: cargo fmt --manifest-path ext/snowflaked/Cargo.toml --check
+
+      - name: Rust tests
+        run: cargo test --manifest-path ext/snowflaked/Cargo.toml --lib
 
       - name: Compile
         run: bundle exec rake compile

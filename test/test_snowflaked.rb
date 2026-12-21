@@ -157,10 +157,7 @@ class TestSnowflaked < ActiveSupport::TestCase
     config = Snowflaked::Configuration.new
     calls = 0
 
-    config.define_singleton_method(:resolve_machine_id) do
-      calls += 1
-      123
-    end
+    config.machine_id = -> { calls += 1 }
 
     3.times { config.machine_id_value }
 
@@ -196,6 +193,54 @@ class TestSnowflaked < ActiveSupport::TestCase
     assert_raises(Snowflaked::ConfigurationError) { config.machine_id = Snowflaked::MAX_MACHINE_ID + 1 }
   end
 
+  def test_fractional_machine_ids_raise
+    config = Snowflaked::Configuration.new
+
+    [-0.5, 1.9, 1023.9].each do |value|
+      assert_raises(Snowflaked::ConfigurationError) { config.machine_id = value }
+    end
+  end
+
+  def test_integer_string_machine_id_is_accepted
+    config = Snowflaked::Configuration.new
+    config.machine_id = "1023"
+
+    assert_equal 1023, config.machine_id_value
+  end
+
+  def test_zero_padded_machine_id_string_is_decimal
+    config = Snowflaked::Configuration.new
+    config.machine_id = "010"
+
+    assert_equal 10, config.machine_id_value
+  end
+
+  def test_hex_machine_id_string_raises
+    config = Snowflaked::Configuration.new
+
+    assert_raises(Snowflaked::ConfigurationError) { config.machine_id = "0x10" }
+  end
+
+  def test_machine_id_resolver_runs_again_after_fork
+    ids = fork_and_collect do
+      Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
+      parent = Process.pid
+      Snowflaked.configure { |config| config.machine_id = -> { Process.pid == parent ? 42 : 43 } }
+      child_id = fork_and_collect { Snowflaked.machine_id(Snowflaked.id) }
+
+      [Snowflaked.machine_id(Snowflaked.id), child_id]
+    end
+
+    assert_equal [42, 43], ids
+  end
+
+  def test_machine_id_resolver_result_is_validated
+    config = Snowflaked::Configuration.new
+    config.machine_id = -> { 1024 }
+
+    assert_raises(Snowflaked::ConfigurationError) { config.machine_id_value }
+  end
+
   def test_non_integer_env_machine_id_raises
     config = Snowflaked::Configuration.new
 
@@ -227,10 +272,22 @@ class TestSnowflaked < ActiveSupport::TestCase
 
   def test_nil_epoch_falls_back_to_unix_epoch
     config = Snowflaked::Configuration.new
-    config.epoch = nil
+    capture_io { config.epoch = nil }
 
     assert_nil config.epoch
     assert_nil config.epoch_ms
+  end
+
+  def test_nil_epoch_warns_about_2039_limit
+    config = Snowflaked::Configuration.new
+
+    assert_output(nil, /2039-09-07/) { config.epoch = nil }
+  end
+
+  def test_time_epoch_does_not_warn
+    config = Snowflaked::Configuration.new
+
+    assert_silent { config.epoch = Time.utc(2024, 1, 1) }
   end
 
   def test_future_epoch_raises
