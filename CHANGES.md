@@ -6,6 +6,7 @@
 - fix: reject non-integer numeric machine IDs (such as `1.9` or `5.0`) that previously truncated to integers, and parse machine ID strings as base 10, so `"010"` is 10 instead of 8
 - feat: warn when `epoch = nil` is set, because IDs run out on 2039-09-07
 - feat: `machine_id` accepts a proc so each forked worker can resolve its own ID
+- docs: the README no longer recommends leaving `machine_id` unset in Puma cluster mode. Auto-derived IDs can collide across pods. Use a `machine_id` proc with `before_worker_boot` (see [Machine ID](README.md#machine-id))
 - fix: a failed native init (bad `machine_id` or `epoch`) no longer seals the configuration, so the error can be corrected without a restart
 - fix: `epoch` must be a `Time` (or `TimeWithZone`) between 1970-01-01 and now. Strings and pre-1970 values raise `ConfigurationError` instead of being silently read as a Rational or failing with `RangeError`
 - fix: an out-of-range `machine_id` reaching the native extension raises `ArgumentError` instead of a non-rescuable `fatal`
