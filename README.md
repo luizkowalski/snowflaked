@@ -91,7 +91,7 @@ end
 ```
 
 > [!WARNING]
-> The 41-bit timestamp lasts about 69.7 years from the epoch. At the limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. The default epoch reaches this limit on 2093-09-06. With `epoch = nil` (the Unix epoch), the limit is 2039-09-07.
+> The 41-bit timestamp lasts about 69.7 years from the epoch. At the limit, `Snowflaked.id` raises `RangeError` to avoid reusing earlier IDs. The default epoch reaches this limit on 2093-09-06. With `epoch = nil` (the Unix epoch), the limit is 2039-09-07, and Snowflaked prints a warning when you set it. Plan a move to a new ID column before that date. Changing the epoch of existing IDs breaks their order, because new IDs sort before old ones.
 
 Configuration locks after you call `Snowflaked.configure`, or after the first generated or parsed ID. Set your configuration during application boot. Do this before you start request threads.
 

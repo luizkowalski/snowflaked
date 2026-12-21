@@ -272,10 +272,22 @@ class TestSnowflaked < ActiveSupport::TestCase
 
   def test_nil_epoch_falls_back_to_unix_epoch
     config = Snowflaked::Configuration.new
-    config.epoch = nil
+    capture_io { config.epoch = nil }
 
     assert_nil config.epoch
     assert_nil config.epoch_ms
+  end
+
+  def test_nil_epoch_warns_about_2039_limit
+    config = Snowflaked::Configuration.new
+
+    assert_output(nil, /2039-09-07/) { config.epoch = nil }
+  end
+
+  def test_time_epoch_does_not_warn
+    config = Snowflaked::Configuration.new
+
+    assert_silent { config.epoch = Time.utc(2024, 1, 1) }
   end
 
   def test_future_epoch_raises
