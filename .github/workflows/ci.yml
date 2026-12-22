@@ -85,11 +85,7 @@ jobs:
       matrix:
         ruby: ['3.3', '3.4', '4.0']
         rails: [rails_8.0, rails_8.1, rails_main]
-        database: [postgres]
-        include:
-          - ruby: '4.0'
-            rails: rails_8.1
-            database: mysql
+        database: [postgres, mysql]
 
     steps:
       - uses: actions/checkout@v7
