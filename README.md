@@ -89,7 +89,7 @@ end
 # config/initializers/snowflaked.rb
 Snowflaked.configure do |config|
   config.epoch      = Time.utc(2024, 1, 1)
-  config.machine_id = :database # PostgreSQL only
+  config.machine_id = :database # PostgreSQL or MySQL
 end
 ```
 
@@ -125,8 +125,8 @@ The machine ID tells generators apart. Two processes that generate IDs at the sa
 | --- | --- |
 | One process, with any number of threads | Nothing |
 | One Puma server with several workers, and no other process that generates IDs | Nothing. Do not set a fixed `machine_id`: all workers would share it |
-| More processes, hosts or pods, with PostgreSQL | Set `config.machine_id = :database`. See [Database machine IDs](#database-machine-ids) |
-| More processes, hosts or pods, without PostgreSQL or behind PgBouncer in transaction mode | [Give each process its own number](#manual-machine-ids) |
+| More processes, hosts or pods, with PostgreSQL, MySQL or MariaDB | Set `config.machine_id = :database`. See [Database machine IDs](#database-machine-ids) |
+| More processes, hosts or pods, with another database or behind PgBouncer in transaction mode | [Give each process its own number](#manual-machine-ids) |
 
 A machine ID is an integer from `0` to `1023`. Snowflaked resolves it once per process, from the first source that is set:
 
@@ -153,7 +153,7 @@ The fallback also changes on every restart, so a machine ID does not tell you wh
 
 #### Database machine IDs
 
-If your primary database is PostgreSQL, let it give each process a machine ID:
+If your primary database is PostgreSQL, MySQL or MariaDB, let it give each process a machine ID:
 
 ```ruby
 # config/initializers/snowflaked.rb
@@ -163,7 +163,7 @@ Snowflaked.configure do |config|
 end
 ```
 
-Each process leases a free machine ID with a PostgreSQL advisory lock when it first generates or parses an ID. This includes Puma workers, job processes and consoles. The database releases the lock when the process stops, even after a crash. Hosts and pods need no numbers of their own.
+Each process leases a free machine ID with an advisory lock when it first generates or parses an ID. This includes Puma workers, job processes and consoles. The database releases the lock when the process stops, even after a crash. Hosts and pods need no numbers of their own.
 
 Before you use the lease:
 
@@ -171,6 +171,7 @@ Before you use the lease:
 - Each process keeps one more database connection open.
 - PgBouncer in transaction mode does not support it, because the lock belongs to one database session. If `database.yml` has `advisory_locks: false`, the first ID raises `Snowflaked::ConfigurationError`.
 - If the connection drops, the database releases the lock but the process keeps its machine ID. Another process can then lease the same one. Leases are random, so the chance is about 1 in 1000 for each new process.
+- MySQL and MariaDB close the connection after it is idle for `wait_timeout`, which Rails sets to about 24 days. If your processes run longer than that, set a higher `wait_timeout` in `database.yml`.
 - On macOS, `pg` can crash when it connects in a forked process. Set `gssencmode: disable` in `database.yml`.
 
 #### Manual machine IDs
