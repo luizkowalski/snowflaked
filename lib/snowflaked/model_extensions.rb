@@ -5,18 +5,11 @@ module Snowflaked
     extend ActiveSupport::Concern
 
     included do
-      self._snowflake_attributes = [:id].freeze
+      class_attribute :_snowflake_attributes, instance_accessor: false, default: [:id].freeze
       before_create :_generate_snowflake_ids
     end
 
     class_methods do
-      attr_accessor :_snowflake_attributes
-
-      def inherited(subclass)
-        super
-        subclass._snowflake_attributes = _snowflake_attributes
-      end
-
       def snowflake_id(*attributes, id: true)
         attrs = attributes.map(&:to_sym)
         attrs |= [:id] if id
@@ -32,9 +25,7 @@ module Snowflaked
 
     def _generate_snowflake_ids
       self.class._snowflake_attributes_with_columns.each do |attribute|
-        next if self[attribute].present?
-
-        self[attribute] = Snowflaked.id
+        self[attribute] = Snowflaked.id if self[attribute].blank?
       end
     end
   end

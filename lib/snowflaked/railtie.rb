@@ -4,6 +4,8 @@ require "rails/railtie"
 
 module Snowflaked
   class Railtie < Rails::Railtie
+    ActiveSupport.on_load(:before_ractorize) { Snowflaked.id }
+
     initializer "snowflaked.register_type", after: "active_record.initialize_database" do
       ActiveSupport.on_load(:active_record) do
         require "snowflaked/type/snowflake"
@@ -45,10 +47,6 @@ module Snowflaked
       require "snowflaked/model_extensions"
 
       ActiveSupport.on_load(:active_record) { include Snowflaked::ModelExtensions }
-    end
-
-    initializer "snowflaked.ractorize" do
-      ActiveSupport.on_load(:before_ractorize) { Snowflaked.id }
     end
   end
 end
