@@ -73,6 +73,19 @@ class TestMachineIdLease < ActiveSupport::TestCase
     assert still_leased
   end
 
+  def test_killed_process_releases_its_lease
+    occupy_all_machine_ids_except(7)
+
+    killed = fork_and_collect do
+      configure_database_machine_id
+      _, status = Process.wait2(fork { leased_machine_id && Process.kill(:KILL, Process.pid) })
+      Timeout.timeout(5) { sleep 0.01 until lock(7) }
+      status.signaled?
+    end
+
+    assert killed
+  end
+
   def test_raises_when_every_machine_id_is_leased
     occupy_all_machine_ids_except
 
