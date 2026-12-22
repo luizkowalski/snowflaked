@@ -168,7 +168,7 @@ Each process leases a free machine ID with an advisory lock when it first genera
 Before you use the lease:
 
 - Every process that generates IDs must use it. A number that you set yourself can match a leased one.
-- Each process keeps one more database connection open.
+- Each process keeps one more database connection open, outside the Rails connection pool. You do not need to change the pool size in `database.yml`, but count one more connection per process toward the connection limit of your database server.
 - PgBouncer in transaction mode does not support it, because the lock belongs to one database session. If `database.yml` has `advisory_locks: false`, the first ID raises `Snowflaked::ConfigurationError`.
 - If the connection drops, the database releases the lock but the process keeps its machine ID. Another process can then lease the same one. Leases are random, so the chance is about 1 in 1000 for each new process.
 - MySQL and MariaDB close the connection after it is idle for `wait_timeout`, which Rails sets to about 24 days. If your processes run longer than that, set a higher `wait_timeout` in `database.yml`.
