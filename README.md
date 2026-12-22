@@ -129,6 +129,14 @@ Good to know before you switch:
 - MySQL and MariaDB close idle connections after `wait_timeout`, which Rails sets to about 24 days. If your processes live longer, raise it in `database.yml`.
 - On macOS, `pg` can crash when connecting from a forked process. Setting `gssencmode: disable` in `database.yml` fixes it.
 
+The extra connections grow with your processes, not your threads. With 4 Puma workers per pod and 5 threads each, your workers open at most:
+
+| Pods | Without `:database` | With `:database` |
+| --- | --- | --- |
+| 1 | 20 | 24 |
+| 10 | 200 | 240 |
+| 20 | 400 | 480 |
+
 #### Setting machine IDs yourself
 
 If each host or container runs just one process, set `SNOWFLAKED_MACHINE_ID`. Don't use it with several Puma workers: they'd all get the same value.
