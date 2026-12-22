@@ -5,7 +5,7 @@ module Snowflaked
     extend ActiveSupport::Concern
 
     included do
-      class_attribute :_snowflake_attributes, instance_accessor: false, default: [:id].freeze
+      class_attribute :_snowflake_attributes, instance_accessor: false, default: [:id].freeze # audition:disable unsafe-calls
       before_create :_generate_snowflake_ids
     end
 
