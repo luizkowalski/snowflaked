@@ -355,7 +355,6 @@ DEPENDENCIES
   parallel
   pg
   rack!
-  ractor-dispatch
   rails!
   railties!
   rake

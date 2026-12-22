@@ -19,7 +19,7 @@ Rails.application.configure do
 
   config.public_file_server.enabled = false
 
-  if ActiveSupport.const_defined?(:Ractors)
+  if defined?(Ractor::Port) && defined?(ActiveSupport::Ractors)
     ActiveSupport::Ractors.unshareable_proc_action = :raise
     config.logger = ActiveSupport::Ractors::Logger.new(File::NULL)
   end

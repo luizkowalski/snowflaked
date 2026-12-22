@@ -118,7 +118,7 @@ What you need to do depends on your setup:
 config.machine_id = :database
 ```
 
-Each process grabs a free machine ID using an advisory lock the first time it generates or parses an ID. The lock goes away when the process stops, even if it crashes, so there's nothing to number by hand.
+Each process grabs a free machine ID using an advisory lock the first time it generates or parses an ID, or when you call `ractorize!`. The lock goes away when the process stops, even if it crashes, so there's nothing to number by hand.
 
 Good to know before you switch:
 
@@ -196,7 +196,7 @@ Snowflaked.sequence(id)     # => 0
 
 **If your clock jumps backwards** (an NTP correction, a VM migration), `Snowflaked.id` raises a `RuntimeError` until time catches up, rather than risk a duplicate. NTP in slew mode, the default on most systems, avoids this.
 
-**Ractors work.** If your Rails app calls `ractorize!` (experimental, needs Rails main and Ruby 4.0), the gem needs no setup of its own. Anywhere else, or if you fork after that, generate one ID on the main Ractor before starting any others:
+**Ractors work.** If your Rails app calls `ractorize!` (experimental, needs Rails main and Ruby 4.0), the gem needs no setup of its own. Rails itself may still need `define_attribute_methods` called on each model first. Anywhere else, or if you fork after that, generate one ID on the main Ractor before starting any others:
 
 ```ruby
 Snowflaked.id

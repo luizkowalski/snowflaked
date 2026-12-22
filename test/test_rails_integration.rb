@@ -22,8 +22,7 @@ class TestRailsIntegration < ActiveSupport::TestCase
   def test_generates_snowflake_id_on_create
     user = User.create!(name: "Test")
 
-    assert_predicate user.id, :present?
-    assert_predicate user.id, :positive?
+    assert_in_delta Time.current, Snowflaked.timestamp(user.id), 5
   end
 
   def test_generates_external_id_on_create
