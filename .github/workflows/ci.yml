@@ -53,7 +53,7 @@ jobs:
     timeout-minutes: 5
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.database == 'postgres' && 'postgres:18' || '' }}
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -65,16 +65,31 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      mysql:
+        image: ${{ matrix.database == 'mysql' && 'mysql:9' || '' }}
+        env:
+          MYSQL_ROOT_PASSWORD: mysql
+          MYSQL_DATABASE: snowflaked_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pmysql"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       BUNDLE_GEMFILE: ${{ github.workspace }}/gemfiles/${{ matrix.rails }}.gemfile
-      POSTGRES_HOST: localhost
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      DATABASE_URL: ${{ matrix.database == 'mysql' && 'trilogy://root:mysql@127.0.0.1/snowflaked_test' || 'postgresql://postgres:postgres@localhost/snowflaked_test' }}
     strategy:
       fail-fast: false
       matrix:
         ruby: ['3.3', '3.4', '4.0']
         rails: [rails_8.0, rails_8.1, rails_main]
+        database: [postgres]
+        include:
+          - ruby: '4.0'
+            rails: rails_8.1
+            database: mysql
 
     steps:
       - uses: actions/checkout@v7

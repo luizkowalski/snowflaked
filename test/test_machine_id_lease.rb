@@ -5,7 +5,7 @@ require_relative "test_helper"
 class TestMachineIdLease < ActiveSupport::TestCase
   include ForkHelpers
 
-  teardown { database.execute("SELECT pg_advisory_unlock_all()") }
+  teardown { @occupied&.each { |id| database.release_advisory_lock(Snowflaked::MachineIdLease::LOCK_NAMESPACE + id) } }
 
   def test_configure_does_not_lease_a_machine_id
     occupy_all_machine_ids_except
@@ -106,7 +106,7 @@ class TestMachineIdLease < ActiveSupport::TestCase
   end
 
   def occupy_all_machine_ids_except(*free)
-    ((0..Snowflaked::MAX_MACHINE_ID).to_a - free).each { |id| lock(id) }
+    @occupied = ((0..Snowflaked::MAX_MACHINE_ID).to_a - free).select { |id| lock(id) }
   end
 
   def lock(machine_id)

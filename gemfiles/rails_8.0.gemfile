@@ -22,6 +22,7 @@ gem "rubocop-minitest", require: false
 gem "rubocop-performance", require: false
 gem "rubocop-rails", require: false
 gem "rubocop-rake", require: false
+gem "trilogy", platforms: :ruby
 gem "tzinfo-data", platforms: :windows
 gem "uri", "1.1.1"
 
