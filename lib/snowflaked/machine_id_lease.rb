@@ -15,11 +15,17 @@ module Snowflaked
       private
 
       def connect
-        ActiveRecord::Base.connection_db_config.new_connection.tap do |connection|
+        primary_db_config.new_connection.tap do |connection|
           raise ConfigurationError, "machine ID leases need a database with advisory locks" unless connection.advisory_locks_enabled?
 
           ActiveSupport::ForkTracker.after_fork { connection.discard! }
         end
+      end
+
+      def primary_db_config
+        ActiveRecord::Base.connection_handler.retrieve_connection_pool(
+          ActiveRecord::Base.name, role: ActiveRecord.writing_role, shard: ActiveRecord::Base.default_shard, strict: true
+        ).db_config
       end
     end
   end
