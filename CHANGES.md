@@ -2,6 +2,8 @@
 
 ## main (unreleased)
 
+- feat: the `:database` lease connection sets its PostgreSQL `application_name` to `snowflaked`, so it is easy to find in `pg_stat_activity` or PgHero
+
 ## 0.4.1
 
 - feat: `config.machine_id = :database` leases a free machine ID for each process with a PostgreSQL, MySQL or MariaDB advisory lock, so hosts and pods need no numbers of their own

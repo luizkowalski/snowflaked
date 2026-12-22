@@ -3,6 +3,7 @@
 module Snowflaked
   module MachineIdLease
     LOCK_NAMESPACE = 0x536E6F77 << 32
+    CONNECTION_NAME = "snowflaked"
 
     class << self
       def acquire
@@ -15,7 +16,9 @@ module Snowflaked
       private
 
       def connect
-        primary_db_config.new_connection.tap do |connection|
+        db_config = primary_db_config
+
+        db_config.adapter_class.new(db_config.configuration_hash.merge(application_name: CONNECTION_NAME)).tap do |connection|
           raise ConfigurationError, "machine ID leases need a database with advisory locks" unless connection.advisory_locks_enabled?
 
           ActiveSupport::ForkTracker.after_fork { connection.discard! }
