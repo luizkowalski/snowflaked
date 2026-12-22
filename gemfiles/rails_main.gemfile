@@ -13,7 +13,7 @@ gem "minitest"
 gem "parallel"
 gem "pg"
 gem "rack", github: "rack/rack", branch: "main"
-gem "ractor-dispatch"
+gem "ractor-dispatch", require: false
 gem "rails", github: "rails/rails", branch: "main"
 gem "railties", github: "rails/rails", branch: "main"
 gem "rake"

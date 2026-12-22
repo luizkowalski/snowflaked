@@ -21,5 +21,5 @@ appraise "rails-main" do
   gem "activerecord",  github: "rails/rails", branch: "main"
   gem "activesupport", github: "rails/rails", branch: "main"
   gem "rack",          github: "rack/rack",   branch: "main"
-  gem "ractor-dispatch"
+  gem "ractor-dispatch", require: false
 end
