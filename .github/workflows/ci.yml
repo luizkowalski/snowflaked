@@ -127,7 +127,7 @@ jobs:
       - uses: ikalnytskyi/action-setup-postgres@v9
         with:
           database: snowflaked_test
-          postgres-version: '17'
+          postgres-version: '18'
       - id: rust
         run: echo "version=$(python -c "import tomllib; print(tomllib.load(open('mise.toml', 'rb'))['tools']['rust']['version'])")" >> "$GITHUB_OUTPUT"
       - uses: oxidize-rb/actions/setup-ruby-and-rust@v1
