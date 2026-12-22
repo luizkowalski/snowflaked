@@ -2,6 +2,8 @@
 
 ## main (unreleased)
 
+## 0.4.1
+
 - feat: `config.machine_id = :database` leases a free machine ID for each process with a PostgreSQL, MySQL or MariaDB advisory lock, so hosts and pods need no numbers of their own
 - feat: models work in worker Ractors after `Rails.application.ractorize!`. `create!` raised `Ractor::IsolationError`. Rails may need `define_attribute_methods` on each model first. Column comments are no longer cached on each model
 - fix: when several threads generate the first ID at the same time, a `machine_id` proc runs once. Each thread called it, and `machine_id_value` could differ from the machine ID in the IDs
