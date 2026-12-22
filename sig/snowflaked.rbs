@@ -11,8 +11,8 @@ module Snowflaked
   class Configuration
     type resolver = ^() -> (Integer | String)
 
-    attr_reader machine_id: (Integer | resolver)?
-    def machine_id=: ((Integer | String | resolver)?) -> void
+    attr_reader machine_id: (Integer | :database | resolver)?
+    def machine_id=: ((Integer | String | :database | resolver)?) -> void
     attr_accessor epoch: Time?
 
     def initialize: () -> void
@@ -24,6 +24,12 @@ module Snowflaked
 
     def resolve_machine_id: () -> Integer
     def checked_machine_id: (untyped value) -> Integer
+  end
+
+  module MachineIdLease
+    LOCK_NAMESPACE: Integer
+
+    def self.acquire: () -> Integer
   end
 
   def self.configuration: () -> Configuration

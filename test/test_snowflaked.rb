@@ -185,6 +185,21 @@ class TestSnowflaked < ActiveSupport::TestCase
     assert_equal 1, calls, "machine_id_value must memoize and not resolve on every access"
   end
 
+  def test_concurrent_first_ids_resolve_the_machine_id_once # rubocop:disable Metrics/AbcSize
+    calls, machine_ids = fork_and_collect do
+      calls = 0
+      Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
+      Snowflaked.configuration.epoch = Time.utc(2024, 1, 1)
+      Snowflaked.configuration.machine_id = -> { (calls += 1).tap { sleep 0.01 } }
+
+      machine_ids = Array.new(5) { Thread.new { Snowflaked.machine_id(Snowflaked.id) } }.map(&:value)
+      [calls, machine_ids.uniq]
+    end
+
+    assert_equal 1, calls
+    assert_equal [1], machine_ids
+  end
+
   def test_machine_id_value_refreshes_value_before_pid
     old_pid = Process.pid - 1
     config = configuration_with_stale_machine_id(old_pid)
