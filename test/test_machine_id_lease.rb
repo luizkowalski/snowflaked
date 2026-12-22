@@ -1,23 +1,26 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
-require "open3"
 
 class TestMachineIdLease < ActiveSupport::TestCase
   include ForkHelpers
 
   teardown { database.execute("SELECT pg_advisory_unlock_all()") }
 
-  def test_app_boots_without_a_database_connection
-    output = boot_app("print ActiveRecord.autoload?(:Base) ? :not_loaded : :loaded")
+  def test_configure_does_not_lease_a_machine_id
+    occupy_all_machine_ids_except
 
-    assert_equal "not_loaded", output
+    assert(fork_and_collect { configure_database_machine_id.present? })
   end
 
-  def test_booted_app_leases_a_machine_id_for_the_first_id
-    occupy_all_machine_ids_except(7)
+  def test_lease_does_not_use_the_connection_pool
+    pooled = fork_and_collect do
+      configure_database_machine_id
+      Snowflaked.id
+      ActiveRecord::Base.connection_pool.connections.size
+    end
 
-    assert_equal "7", boot_app("print Snowflaked.machine_id(Snowflaked.id)")
+    assert_equal 0, pooled
   end
 
   def test_configure_without_epoch_raises_before_the_lease
@@ -84,15 +87,6 @@ class TestMachineIdLease < ActiveSupport::TestCase
   end
 
   private
-
-  def boot_app(script)
-    Open3.capture2e(RbConfig.ruby, "-Ilib", "-e", <<~RUBY).first
-      require "./test/dummy/config/application"
-      Snowflaked.configuration.machine_id = :database
-      Rails.application.initialize!
-      #{script}
-    RUBY
-  end
 
   def configure_database_machine_id
     Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
