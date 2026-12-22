@@ -2,7 +2,7 @@
 
 ## main (unreleased)
 
-- feat: the database connection that `machine_id = :database` opens is named `snowflaked`, where the database supports it, so it is easy to tell from the connections of your app
+- feat: the database connection that `machine_id = :database` opens is named `snowflaked`, if the driver supports it (`pg` and `mysql2` do), so it is easy to tell from the connections of your app
 
 ## 0.4.1
 
