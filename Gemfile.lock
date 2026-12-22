@@ -194,6 +194,8 @@ GEM
     securerandom (0.4.1)
     thor (1.5.0)
     timeout (0.6.1)
+    trilogy (2.13.3)
+      bigdecimal
     tsort (0.2.0)
     tzinfo (2.0.6)
       concurrent-ruby (~> 1.0)
@@ -230,6 +232,7 @@ DEPENDENCIES
   rubocop-rails
   rubocop-rake
   snowflaked!
+  trilogy
   tzinfo-data
 
 CHECKSUMS
@@ -308,6 +311,7 @@ CHECKSUMS
   snowflaked (0.4.1)
   thor (1.5.0) sha256=e3a9e55fe857e44859ce104a84675ab6e8cd59c650a49106a05f55f136425e73
   timeout (0.6.1) sha256=78f57368a7e7bbadec56971f78a3f5ecbcfb59b7fcbb0a3ed6ddc08a5094accb
+  trilogy (2.13.3) sha256=02a2cfc1506b14dd8cf2d9956c157dcc534e157537baf384607a68f60fb10b7d
   tsort (0.2.0) sha256=9650a793f6859a43b6641671278f79cfead60ac714148aabe4e3f0060480089f
   tzinfo (2.0.6) sha256=8daf828cc77bcf7d63b0e3bdb6caa47e2272dcfaf4fbfe46f8c3a9df087a829b
   tzinfo-data (1.2026.6) sha256=fefda3d5a0f26730d7464f2853ceb021cb2eb1f1f504da2108ea1ce5d5309670
