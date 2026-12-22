@@ -2,8 +2,6 @@
 
 require_relative "test_helper"
 require "open3"
-require "puma"
-require "puma/configuration"
 
 class TestMachineIdLease < ActiveSupport::TestCase
   include ForkHelpers
@@ -11,7 +9,7 @@ class TestMachineIdLease < ActiveSupport::TestCase
   teardown { database.execute("SELECT pg_advisory_unlock_all()") }
 
   def test_app_boots_without_a_database_connection
-    output = boot_app_with_puma_plugin("print ActiveRecord.autoload?(:Base) ? :not_loaded : :loaded")
+    output = boot_app("print ActiveRecord.autoload?(:Base) ? :not_loaded : :loaded")
 
     assert_equal "not_loaded", output
   end
@@ -19,14 +17,13 @@ class TestMachineIdLease < ActiveSupport::TestCase
   def test_booted_app_leases_a_machine_id_for_the_first_id
     occupy_all_machine_ids_except(7)
 
-    assert_equal "7", boot_app_with_puma_plugin("print Snowflaked.machine_id(Snowflaked.id)")
+    assert_equal "7", boot_app("print Snowflaked.machine_id(Snowflaked.id)")
   end
 
   def test_configure_without_epoch_raises_before_the_lease
     error = fork_and_collect do
-      boot_puma_plugin
       Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
-      Snowflaked.configure
+      Snowflaked.configure { |config| config.machine_id = :database }
     rescue Snowflaked::ConfigurationError => e
       e.message
     end
@@ -34,11 +31,11 @@ class TestMachineIdLease < ActiveSupport::TestCase
     assert_match(/set config\.epoch/, error)
   end
 
-  def test_puma_plugin_leases_a_free_machine_id_for_each_process
+  def test_leases_a_free_machine_id_for_each_process
     occupy_all_machine_ids_except(7, 900)
 
     ids = fork_and_collect do
-      boot_puma_plugin
+      configure_database_machine_id
       [leased_machine_id, fork_and_collect { leased_machine_id }]
     end
 
@@ -49,7 +46,7 @@ class TestMachineIdLease < ActiveSupport::TestCase
     occupy_all_machine_ids_except(7)
 
     parent_id, still_leased = fork_and_collect do
-      boot_puma_plugin
+      configure_database_machine_id
       id = leased_machine_id
       Process.wait(fork { exit })
       [id, !lock(id)]
@@ -63,7 +60,7 @@ class TestMachineIdLease < ActiveSupport::TestCase
     occupy_all_machine_ids_except
 
     error = fork_and_collect do
-      boot_puma_plugin
+      configure_database_machine_id
       leased_machine_id
     rescue Snowflaked::ConfigurationError => e
       e.message
@@ -72,33 +69,26 @@ class TestMachineIdLease < ActiveSupport::TestCase
     assert_match(/all 1024 machine IDs are in use/, error)
   end
 
-  def test_explicit_machine_id_wins_over_the_lease
-    id = fork_and_collect do
-      boot_puma_plugin
-      leased_machine_id { |config| config.machine_id = 42 }
-    end
-
-    assert_equal 42, id
-  end
-
   private
 
-  def boot_app_with_puma_plugin(script)
-    Open3.capture2e(RbConfig.ruby, "-Ilib", "-rpuma", "-rpuma/configuration", "-e", <<~RUBY).first
-      Puma::Configuration.new { |config| config.plugin :snowflaked }.load
-      require "./test/dummy/config/environment"
+  def boot_app(script)
+    Open3.capture2e(RbConfig.ruby, "-Ilib", "-e", <<~RUBY).first
+      require "./test/dummy/config/application"
+      Snowflaked.configuration.machine_id = :database
+      Rails.application.initialize!
       #{script}
     RUBY
   end
 
-  def boot_puma_plugin
-    Puma::Configuration.new { |config| config.plugin :snowflaked }.load
+  def configure_database_machine_id
     Snowflaked.instance_variable_set(:@configuration, Snowflaked::Configuration.new)
-    Snowflaked.configuration.epoch = Time.utc(2024, 1, 1)
+    Snowflaked.configure do |config|
+      config.epoch = Time.utc(2024, 1, 1)
+      config.machine_id = :database
+    end
   end
 
   def leased_machine_id
-    yield Snowflaked.configuration if block_given?
     Snowflaked.machine_id(Snowflaked.id)
   end
 

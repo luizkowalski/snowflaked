@@ -89,7 +89,7 @@ end
 # config/initializers/snowflaked.rb
 Snowflaked.configure do |config|
   config.epoch      = Time.utc(2024, 1, 1)
-  config.machine_id = 42
+  config.machine_id = :database # PostgreSQL only
 end
 ```
 
@@ -125,16 +125,15 @@ The machine ID tells generators apart. Two processes that generate IDs at the sa
 | --- | --- |
 | One process, with any number of threads | Nothing |
 | One Puma server with several workers, and no other process that generates IDs | Nothing. Do not set a fixed `machine_id`: all workers would share it |
-| More processes, hosts or pods, with PostgreSQL | Use the [Puma plugin](#puma-plugin) |
+| More processes, hosts or pods, with PostgreSQL | Set `config.machine_id = :database`. See [Database machine IDs](#database-machine-ids) |
 | More processes, hosts or pods, without PostgreSQL or behind PgBouncer in transaction mode | [Give each process its own number](#manual-machine-ids) |
 
 A machine ID is an integer from `0` to `1023`. Snowflaked resolves it once per process, from the first source that is set:
 
-1. `config.machine_id`: an integer, a base-10 string such as `"42"`, or a zero-argument proc that returns one of these
-2. a lease from the database, if you use the [Puma plugin](#puma-plugin)
-3. the `SNOWFLAKED_MACHINE_ID` environment variable
-4. the `MACHINE_ID` environment variable
-5. a fallback: `(hostname.hash ^ pid) % 1024`
+1. `config.machine_id`: an integer, a base-10 string such as `"42"`, a zero-argument proc that returns one of these, or `:database` for a [lease from the database](#database-machine-ids)
+2. the `SNOWFLAKED_MACHINE_ID` environment variable
+3. the `MACHINE_ID` environment variable
+4. a fallback: `(hostname.hash ^ pid) % 1024`
 
 Other values, such as `1.9`, `"0x10"` or `1024`, raise `Snowflaked::ConfigurationError`.
 
@@ -152,23 +151,19 @@ The fallback also changes on every restart, so a machine ID does not tell you wh
 > [!WARNING]
 > Each process has its own sequence counter. Two processes with the same machine ID can issue identical IDs in the same millisecond. A restart can also repeat IDs if the new process reuses a machine ID before its clock passes the last timestamp the old process used. A primary key catches duplicate IDs. Add a unique index to other Snowflake columns that must be unique.
 
-#### Puma plugin
+#### Database machine IDs
 
-If your primary database is PostgreSQL, add the plugin and do not set `config.machine_id`:
-
-```ruby
-# config/puma.rb
-plugin :snowflaked
-```
-
-Each Puma process leases a free machine ID with a PostgreSQL advisory lock when it generates its first ID. The database releases the lock when the process stops, even after a crash. Hosts and pods need no numbers of their own.
-
-Other processes, such as Sidekiq and consoles, do not load the Puma configuration. Turn on the lease for them in the initializer, before `configure`:
+If your primary database is PostgreSQL, let it give each process a machine ID:
 
 ```ruby
 # config/initializers/snowflaked.rb
-Snowflaked::MachineIdLease.enable
+Snowflaked.configure do |config|
+  config.epoch = Time.utc(2024, 1, 1)
+  config.machine_id = :database
+end
 ```
+
+Each process leases a free machine ID with a PostgreSQL advisory lock when it first generates or parses an ID. This includes Puma workers, job processes and consoles. The database releases the lock when the process stops, even after a crash. Hosts and pods need no numbers of their own.
 
 Before you use the lease:
 
@@ -215,7 +210,7 @@ env:
         fieldPath: metadata.labels['apps.kubernetes.io/pod-index']
 ```
 
-For pods that run one generating process, use the same field for `SNOWFLAKED_MACHINE_ID`. The index starts at 0 in every StatefulSet, so give each one its own range. Pods of a Deployment have no index: use the [Puma plugin](#puma-plugin).
+For pods that run one generating process, use the same field for `SNOWFLAKED_MACHINE_ID`. The index starts at 0 in every StatefulSet, so give each one its own range. Pods of a Deployment have no index: use [database machine IDs](#database-machine-ids).
 
 If old and new processes run at the same time during a deploy, they must not share a number.
 

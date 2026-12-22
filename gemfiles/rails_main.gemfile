@@ -12,7 +12,6 @@ gem "irb"
 gem "minitest"
 gem "parallel"
 gem "pg"
-gem "puma", require: false
 gem "rails", github: "rails/rails", branch: "main"
 gem "railties", github: "rails/rails", branch: "main"
 gem "rake"

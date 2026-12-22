@@ -13,7 +13,6 @@ gem "rake-compiler"
 
 gem "activerecord", ">= 7.0"
 gem "pg"
-gem "puma", require: false
 gem "railties", ">= 7.0"
 gem "tzinfo-data", platforms: :windows
 

@@ -5,14 +5,6 @@ module Snowflaked
     LOCK_NAMESPACE = 0x536E6F77 << 32
 
     class << self
-      def enable
-        @enabled = true # audition:disable class-level-state
-      end
-
-      def enabled?
-        @enabled
-      end
-
       def acquire
         @connection = connect # audition:disable class-level-state
 

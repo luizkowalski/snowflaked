@@ -37,7 +37,7 @@ module Snowflaked
     def machine_id=(value)
       raise_if_sealed!(:machine_id)
 
-      value = checked_machine_id(value) unless value.nil? || value.is_a?(Proc)
+      value = checked_machine_id(value) unless value.nil? || value == :database || value.is_a?(Proc)
 
       @machine_id           = value
       @machine_id_value     = nil
@@ -73,12 +73,10 @@ module Snowflaked
 
     private
 
-    # Resolution order: explicit config, then a lease, then env vars, then an auto fallback.
-    # Explicit and env values are range-checked; the fallback is always valid.
     def resolve_machine_id
       return checked_machine_id(@machine_id.call) if @machine_id.is_a?(Proc)
+      return MachineIdLease.acquire if @machine_id == :database
       return @machine_id unless @machine_id.nil?
-      return MachineIdLease.acquire if MachineIdLease.enabled?
 
       env = ENV["SNOWFLAKED_MACHINE_ID"] || ENV.fetch("MACHINE_ID", nil)
       return checked_machine_id(env) if env
@@ -127,7 +125,7 @@ module Snowflaked
       yield(configuration) if block_given?
 
       configuration.epoch_ms
-      ensure_initialized! unless MachineIdLease.enabled?
+      ensure_initialized! unless configuration.machine_id == :database
       configuration
     end
 
