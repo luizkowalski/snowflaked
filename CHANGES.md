@@ -2,7 +2,7 @@
 
 ## main (unreleased)
 
-- feat: the `:database` lease connection sets its PostgreSQL `application_name` to `snowflaked`, so it is easy to find in `pg_stat_activity` or PgHero
+- feat: the database connection that `machine_id = :database` opens is named `snowflaked`, where the database supports it, so it is easy to tell from the connections of your app
 
 ## 0.4.1
 
