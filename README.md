@@ -196,7 +196,7 @@ Snowflaked.sequence(id)     # => 0
 
 **If your clock jumps backwards** (an NTP correction, a VM migration), `Snowflaked.id` raises a `RuntimeError` until time catches up, rather than risk a duplicate. NTP in slew mode, the default on most systems, avoids this.
 
-**Ractors work**, as long as you generate one ID on the main Ractor before starting any others:
+**Ractors work.** If your Rails app calls `ractorize!` (experimental, needs Rails main and Ruby 4.0), the gem needs no setup of its own. Anywhere else, or if you fork after that, generate one ID on the main Ractor before starting any others:
 
 ```ruby
 Snowflaked.id

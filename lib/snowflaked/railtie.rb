@@ -46,5 +46,9 @@ module Snowflaked
 
       ActiveSupport.on_load(:active_record) { include Snowflaked::ModelExtensions }
     end
+
+    initializer "snowflaked.ractorize" do
+      ActiveSupport.on_load(:before_ractorize) { Snowflaked.id }
+    end
   end
 end
