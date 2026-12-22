@@ -118,7 +118,7 @@ What you need to do depends on your setup:
 config.machine_id = :database
 ```
 
-Each process grabs a free machine ID using an advisory lock the first time it generates or parses an ID. The lock goes away when the process stops, even if it crashes, so there's nothing to number by hand.
+Each process grabs a free machine ID using an advisory lock the first time it generates or parses an ID, or when you call `ractorize!`. The lock goes away when the process stops, even if it crashes, so there's nothing to number by hand.
 
 Good to know before you switch:
 
@@ -128,6 +128,14 @@ Good to know before you switch:
 - If the connection drops, the lock is released but the process keeps its number, so a new process could lease it too. That's about a 1 in 1000 chance for each new process.
 - MySQL and MariaDB close idle connections after `wait_timeout`, which Rails sets to about 24 days. If your processes live longer, raise it in `database.yml`.
 - On macOS, `pg` can crash when connecting from a forked process. Setting `gssencmode: disable` in `database.yml` fixes it.
+
+The extra connections grow with your processes, not your threads. With 4 Puma workers per pod and 5 threads each, your workers open at most:
+
+| Pods | Without `:database` | With `:database` |
+| --- | --- | --- |
+| 1 | 20 | 24 |
+| 10 | 200 | 240 |
+| 20 | 400 | 480 |
 
 #### Setting machine IDs yourself
 
@@ -196,7 +204,7 @@ Snowflaked.sequence(id)     # => 0
 
 **If your clock jumps backwards** (an NTP correction, a VM migration), `Snowflaked.id` raises a `RuntimeError` until time catches up, rather than risk a duplicate. NTP in slew mode, the default on most systems, avoids this.
 
-**Ractors work**, as long as you generate one ID on the main Ractor before starting any others:
+**Ractors work.** If your Rails app calls `ractorize!` (experimental, needs Rails main and Ruby 4.0), the gem needs no setup of its own. Rails itself may still need `define_attribute_methods` called on each model first. Anywhere else, or if you fork after that, generate one ID on the main Ractor before starting any others:
 
 ```ruby
 Snowflaked.id

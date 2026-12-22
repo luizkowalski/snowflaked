@@ -40,3 +40,21 @@ class TestRactorSafety < ActiveSupport::TestCase
     assert_equal "Ractor::IsolationError", error
   end
 end
+
+if RUBY_VERSION >= "4.0" && Rails.gem_version >= Gem::Version.new("8.2.0.alpha")
+  require "active_support/testing/ractors_assertions"
+
+  class TestRactorizedApp < ActiveSupport::TestCase
+    include ActiveSupport::Testing::Isolation
+    include ActiveSupport::Testing::RactorsAssertions
+
+    def test_creates_records_in_a_ractor
+      User.define_attribute_methods
+      Rails.application.config.eager_load = true
+      Rails.application.reload_routes_unless_loaded
+      Rails.application.ractorize!
+
+      assert_predicate on_ractor { User.create!(name: "Test").external_id }, :positive?
+    end
+  end
+end

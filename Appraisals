@@ -20,4 +20,5 @@ appraise "rails-main" do
   gem "railties",      github: "rails/rails", branch: "main"
   gem "activerecord",  github: "rails/rails", branch: "main"
   gem "activesupport", github: "rails/rails", branch: "main"
+  gem "rack",          github: "rack/rack",   branch: "main"
 end
