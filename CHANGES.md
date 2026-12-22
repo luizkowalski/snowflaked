@@ -2,6 +2,7 @@
 
 ## main (unreleased)
 
+- **breaking**: a subclass follows a `snowflake_id` call made on its parent after the subclass was defined, like other Rails class settings. It kept the settings from when it was defined, so a late `snowflake_id id: false` on a parent now also stops the IDs of its subclasses. To keep the old behavior, call `snowflake_id` in the subclass
 - feat: the database connection that `machine_id = :database` opens is named `snowflaked`, if the driver supports it (`pg` and `mysql2` do), so it is easy to tell from the connections of your app
 
 ## 0.4.1

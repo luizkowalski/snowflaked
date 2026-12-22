@@ -65,6 +65,8 @@ snowflake_id :external_id, id: false  # only :external_id
 snowflake_id id: false                # nothing
 ```
 
+Subclasses use their parent's settings. If a subclass calls `snowflake_id` itself, its own list replaces the parent's.
+
 Two things to watch out for:
 
 - IDs are assigned in a `before_create` callback. They don't exist yet during validations, and `insert_all` and `upsert_all` skip callbacks, so call `Snowflaked.id` yourself there.
