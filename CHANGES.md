@@ -6,6 +6,7 @@
 - fix: when several threads generate the first ID at the same time, a `machine_id` proc runs once. Each thread called it, and `machine_id_value` could differ from the machine ID in the IDs
 - docs: correct the [Machine ID](README.md#machine-id) section. A fixed `machine_id` is not safe with several Puma workers, separately started processes get random fallback values even on one host, and the Kubernetes pod index is a label that only StatefulSets have
 - fix: `Snowflaked.id` raises `RuntimeError` when the clock steps backwards after all 4096 IDs of a millisecond are used. It blocked every Ruby thread until the clock caught up
+- fix: the `:database` lease always uses the primary database. A first ID inside `connected_to` leased from that shard or replica, so two processes could get the same machine ID
 
 ## 0.4.0
 

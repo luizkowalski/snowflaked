@@ -42,6 +42,20 @@ class TestMachineIdLease < ActiveSupport::TestCase
     assert_equal [7, 900], ids.sort
   end
 
+  def test_leases_from_the_primary_database_when_the_first_id_is_on_another_shard
+    occupy_all_machine_ids_except(7)
+
+    id = fork_and_collect do
+      configure_database_machine_id
+      connect_replica_shard
+      ActiveRecord::Base.connected_to(role: :reading, shard: :other) do
+        ActiveRecord::Base.prohibit_shard_swapping { leased_machine_id }
+      end
+    end
+
+    assert_equal 7, id
+  end
+
   def test_exiting_child_does_not_release_the_lease_of_its_parent
     occupy_all_machine_ids_except(7)
 
@@ -86,6 +100,11 @@ class TestMachineIdLease < ActiveSupport::TestCase
       config.epoch = Time.utc(2024, 1, 1)
       config.machine_id = :database
     end
+  end
+
+  def connect_replica_shard
+    other_database = ActiveRecord::Base.connection_db_config.configuration_hash.merge(database: "postgres")
+    ActiveRecord::Base.connection_handler.establish_connection(other_database, role: :reading, shard: :other)
   end
 
   def leased_machine_id
