@@ -47,6 +47,22 @@ class TestRailsIntegration < ActiveSupport::TestCase
     assert_equal existing_id, user.external_id
   end
 
+  def test_subclass_follows_a_later_change_to_its_parent
+    parent = Class.new(ApplicationRecord) { self.table_name = "users" }
+    child = Class.new(parent)
+    parent.snowflake_id :name
+
+    assert_predicate child.create!.name, :present?
+  end
+
+  def test_subclass_keeps_its_own_snowflake_id
+    parent = Class.new(ApplicationRecord) { self.table_name = "users" }
+    child = Class.new(parent) { snowflake_id }
+    parent.snowflake_id :name
+
+    assert_nil child.create!.name
+  end
+
   def test_generator_recognizes_snowflake_type
     require "rails/generators/generated_attribute"
 
