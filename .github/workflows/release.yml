@@ -4,7 +4,16 @@ on:
   push:
     tags:
       - 'v*'
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Gemfile.lock
+      - Cargo.lock
+      - 'ext/**'
   workflow_dispatch:
+
+env:
+  RUBY_VERSIONS: '3.3, 3.4, 4.0, 4.1'
 
 jobs:
   ci-data:
@@ -17,8 +26,6 @@ jobs:
         with:
           supported-ruby-platforms: |
             exclude: ['x64-mingw32', 'x64-mingw-ucrt']
-          stable-ruby-versions: |
-            exclude: ['head']
 
   cross-gem:
     name: Build native gems
@@ -39,7 +46,22 @@ jobs:
       - uses: oxidize-rb/actions/cross-gem@v1
         with:
           platform: ${{ matrix.ruby-platform }}
-          ruby-versions: ${{ join(fromJSON(needs.ci-data.outputs.result).stable-ruby-versions, ', ') }}
+          ruby-versions: ${{ env.RUBY_VERSIONS }}
+
+      - name: Check Ruby versions
+        env:
+          PLATFORM: ${{ matrix.ruby-platform }}
+        run: |
+          files=$(tar -xOf pkg/*-"$PLATFORM".gem data.tar.gz | tar -tzf -)
+          for version in ${RUBY_VERSIONS//,/ }; do
+            if [[ $PLATFORM == aarch64-mingw-ucrt && $version == 3.3 ]]; then
+              continue
+            fi
+            if ! grep -qE "^lib/snowflaked/$version/snowflaked\.(so|bundle)$" <<<"$files"; then
+              echo "::error::$PLATFORM gem has no build for Ruby $version"
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v7
         with:
