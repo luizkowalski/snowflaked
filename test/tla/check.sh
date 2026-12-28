@@ -2,7 +2,7 @@ set -eu
 
 mkdir -p tmp/tla
 jar=tmp/tla/tla2tools.jar
-sha256=b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
+sha256=125b1b2e65ce3d6568a7a0d4b6305f3b64ecd23b
 
 if ! echo "$sha256  $jar" | shasum -a 256 -c - >/dev/null 2>&1; then
   curl -fsSL https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar -o "$jar"
