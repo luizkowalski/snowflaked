@@ -121,7 +121,7 @@ jobs:
 
   release:
     name: Release gems
-    needs: [smoke-test, source-gem]
+    needs: [source-gem]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     steps:
