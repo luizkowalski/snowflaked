@@ -1,0 +1,36 @@
+name: Build rb-sys image for Ruby 4.1
+description: Use Ruby 4.1 final until oxidize-rb/rb-sys issues 819 and 820 are fixed
+inputs:
+  platform:
+    description: Target Ruby platform
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PLATFORM: ${{ inputs.platform }}
+        REVISION: 89f7dd964034567155c3dbf9a296402058659a1e
+      run: |
+        set -euo pipefail
+        context=$(mktemp -d)
+        curl -fsSL --retry 4 "https://codeload.github.com/oxidize-rb/rb-sys/tar.gz/$REVISION" |
+          tar -xz -C "$context" --strip-components=2 "rb-sys-$REVISION/docker"
+
+        recipe="$context/Dockerfile.$PLATFORM"
+        rust=$(yq -p toml -oy '.tools.rust.version' mise.toml)
+        sed -i "s/1\.13\.0\.rc1-mri/1.13.0-mri/;s/RUSTUP_DEFAULT_TOOLCHAIN=\"stable\"/RUSTUP_DEFAULT_TOOLCHAIN=\"$rust\"/" "$recipe"
+        if [[ $PLATFORM == *-darwin ]]; then
+          sed -i 's/install_packages /install_packages file /' "$recipe"
+          echo 'ENV PATH="/opt/osxcross/target/bin:$PATH"' >> "$recipe"
+        fi
+
+        image="snowflaked/$PLATFORM:1.13.0"
+        docker build -t "$image" -f "$recipe" "$context"
+        echo "RCD_IMAGE=$image" >> "$GITHUB_ENV"
+
+        versions=4.1.0:4.0.7:3.4.11
+        if [[ $PLATFORM != aarch64-mingw-ucrt ]]; then
+          versions+=:3.3.12
+        fi
+        echo "RUBY_CC_VERSION=$versions" >> "$GITHUB_ENV"
